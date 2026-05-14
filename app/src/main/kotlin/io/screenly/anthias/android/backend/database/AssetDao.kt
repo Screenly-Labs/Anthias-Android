@@ -38,4 +38,7 @@ interface AssetDao {
 
     @Query("SELECT uri FROM assets WHERE uri IS NOT NULL")
     suspend fun getAllUris(): List<String>
+
+    @Query("SELECT asset_id FROM assets")
+    suspend fun getAllIds(): List<String>
 }
