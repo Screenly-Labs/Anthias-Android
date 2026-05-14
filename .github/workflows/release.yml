@@ -7,10 +7,19 @@ on:
 
 jobs:
   build:
-    name: Build & sign release artifacts
+    name: Build ${{ matrix.ext }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    strategy:
+      matrix:
+        include:
+          - task: assembleRelease
+            ext: apk
+            path: app/build/outputs/apk/release/app-release.apk
+          - task: bundleRelease
+            ext: aab
+            path: app/build/outputs/bundle/release/app-release.aab
 
     steps:
       - uses: actions/checkout@v4
@@ -19,32 +28,36 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - uses: oven-sh/setup-bun@v2
 
-      - name: Decode keystore
-        run: echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.jks"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lockb') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
-      - name: Build release APK and AAB
-        run: ./gradlew assembleRelease bundleRelease
+      - run: echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.jks"
+
+      - run: ./gradlew ${{ matrix.task }} --build-cache --parallel --no-daemon
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
 
-      - name: Rename artifacts
-        run: |
+      - run: |
           VERSION="${GITHUB_REF_NAME#v}"
           SAFE="${VERSION//./-}"
-          echo "ARTIFACT_STEM=anthias-${SAFE}" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/release/app-release.apk    "anthias-${SAFE}.apk"
-          cp app/build/outputs/bundle/release/app-release.aab  "anthias-${SAFE}.aab"
+          ARTIFACT_NAME="anthias-${SAFE}.${{ matrix.ext }}"
+          echo "ARTIFACT_NAME=${ARTIFACT_NAME}" >> "$GITHUB_ENV"
+          cp "${{ matrix.path }}" "${ARTIFACT_NAME}"
 
-      - name: Upload to GitHub release
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
-          files: |
-            ${{ env.ARTIFACT_STEM }}.apk
-            ${{ env.ARTIFACT_STEM }}.aab
+          files: ${{ env.ARTIFACT_NAME }}
