@@ -41,4 +41,7 @@ interface AssetDao {
 
     @Query("SELECT asset_id FROM assets")
     suspend fun getAllIds(): List<String>
+
+    @Query("SELECT mimetype FROM assets WHERE is_enabled = 1 AND mimetype IS NOT NULL")
+    suspend fun getEnabledMimetypes(): List<String>
 }
