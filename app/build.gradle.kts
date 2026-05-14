@@ -9,14 +9,13 @@ plugins {
 
 android {
     namespace = "io.screenly.anthias"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.screenly.anthias.android"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 1
-        versionName = "2026.05.0"
+        versionCode = 2
+        versionName = "2026.05.1"
     }
 
     signingConfigs {
@@ -92,13 +91,13 @@ tasks.named("preBuild") {
     dependsOn(copyFrontendAssets)
 }
 
-val ktorVersion = "3.4.3"
+val ktorVersion = "3.5.0"
 val roomVersion = "2.8.4"
 val media3Version = "1.10.1"
 val coilVersion = "3.4.0"
 
 dependencies {
-    implementation("io.github.514sid:gapless:0.0.11")
+    implementation("io.github.514sid:gapless:0.0.12")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
     implementation(composeBom)
@@ -143,7 +142,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("com.google.android.material:material:1.13.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.lifecycle:lifecycle-service:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
 }
