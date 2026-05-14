@@ -14,6 +14,7 @@ class OrphanFileCleanupService(
     private val dao: AssetDao,
     private val filesDir: String,
 ) {
+    private val thumbnailDir = File(filesDir, "thumbnails")
 
     fun startPeriodicCleanup(scope: CoroutineScope) {
         scope.launch {
@@ -25,6 +26,11 @@ class OrphanFileCleanupService(
     }
 
     private suspend fun runCleanup() {
+        cleanOrphanMediaFiles()
+        cleanOrphanThumbnails()
+    }
+
+    private suspend fun cleanOrphanMediaFiles() {
         val dir = File(filesDir)
         if (!dir.isDirectory) return
 
@@ -32,11 +38,21 @@ class OrphanFileCleanupService(
         val now = System.currentTimeMillis()
 
         dir.listFiles()?.forEach { file ->
+            if (file.isDirectory) return@forEach
             val isOrphan = file.absolutePath !in referencedUris
             val isOldEnough = now - file.lastModified() > ORPHAN_AGE_THRESHOLD_MS
-            if (isOrphan && isOldEnough) {
-                file.delete()
-            }
+            if (isOrphan && isOldEnough) file.delete()
+        }
+    }
+
+    private suspend fun cleanOrphanThumbnails() {
+        if (!thumbnailDir.isDirectory) return
+
+        val knownIds = dao.getAllIds().toHashSet()
+
+        thumbnailDir.listFiles()?.forEach { file ->
+            val assetId = file.nameWithoutExtension
+            if (assetId !in knownIds) file.delete()
         }
     }
 }
