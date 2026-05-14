@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import io.screenly.anthias.android.BuildConfig
 import io.screenly.anthias.android.backend.database.AssetDao
 import io.screenly.anthias.android.backend.database.DeviceSettingsDao
 import kotlinx.coroutines.CoroutineScope
@@ -86,10 +85,18 @@ class TelemetryService(
     private suspend fun buildPayload(): JSONObject {
         val settings = settingsDao.getSettings()
         val assetCounts = getAssetCounts()
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val versionName = packageInfo.versionName ?: "unknown"
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
 
         val params = JSONObject().apply {
-            put("version_name", BuildConfig.VERSION_NAME)
-            put("version_code", BuildConfig.VERSION_CODE)
+            put("version_name", versionName)
+            put("version_code", versionCode)
             put("device_manufacturer", Build.MANUFACTURER)
             put("device_model", Build.MODEL)
             put("android_version", Build.VERSION.RELEASE)
