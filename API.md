@@ -35,6 +35,10 @@ A `null` or blank URI always passes. Any URI scheme not listed above for the giv
 
 If both `start_date` and `end_date` are present, `start_date` must not be after `end_date`. Violation returns `400`.
 
+### Local file existence
+
+When `uri` is a local path (starts with `/` or `file://`), the file must exist on the device at the time of the request. Missing files return `400`. This applies to `POST /assets` and `PUT /assets/{assetId}`.
+
 ### File name (`X-File-Name` header)
 
 - Pattern: `^[^\\/\x00]{1,256}$`  (no path separators, no null bytes, max 256 chars)
@@ -79,6 +83,7 @@ Creates a new asset appended to the end of the playlist.
 
 **Validation**
 - [URI scheme](#uri-scheme) — `uri` must use an allowed scheme for the given `mimetype`
+- [Local file existence](#local-file-existence) — if `uri` is a local path, the file must exist on device
 - [Date ordering](#date-ordering) — `start_date` must not be after `end_date`
 
 **Response** `201` — `Asset`
@@ -102,6 +107,7 @@ Full replacement. Accepts the same body as `POST /assets`.
 **Validation**
 - [Asset ID](#asset-id-assetid)
 - [URI scheme](#uri-scheme)
+- [Local file existence](#local-file-existence) — if `uri` is a local path, the file must exist on device
 - [Date ordering](#date-ordering)
 
 **Response** `200` — `Asset` | `404`

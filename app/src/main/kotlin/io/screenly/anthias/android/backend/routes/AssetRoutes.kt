@@ -33,6 +33,8 @@ fun Route.assetRoutes(service: AssetService, filesDir: String) {
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Start date must not be after end date"))
             if (!RequestValidators.isValidUri(req.uri, req.mimetype))
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("URI scheme not allowed for this content type"))
+            if (!localFileExists(req.uri))
+                return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("File does not exist on device"))
             val asset = service.createAsset(req)
             broadcast("asset_update", asset.assetId)
             call.respond(HttpStatusCode.Created, asset)
@@ -53,6 +55,8 @@ fun Route.assetRoutes(service: AssetService, filesDir: String) {
                 return@put call.respond(HttpStatusCode.BadRequest, ErrorResponse("Start date must not be after end date"))
             if (!RequestValidators.isValidUri(req.uri, req.mimetype))
                 return@put call.respond(HttpStatusCode.BadRequest, ErrorResponse("URI scheme not allowed for this content type"))
+            if (!localFileExists(req.uri))
+                return@put call.respond(HttpStatusCode.BadRequest, ErrorResponse("File does not exist on device"))
             val asset = service.updateAsset(id, req)
                 ?: return@put call.respond(HttpStatusCode.NotFound, ErrorResponse("Asset not found"))
 
@@ -128,6 +132,12 @@ fun Route.assetRoutes(service: AssetService, filesDir: String) {
             call.respond(service.getPlaybackErrors())
         }
     }
+}
+
+private fun localFileExists(uri: String?): Boolean {
+    if (uri.isNullOrBlank()) return true
+    if (!uri.startsWith("/") && !uri.startsWith("file://")) return true
+    return File(uri.removePrefix("file://")).exists()
 }
 
 private suspend fun RoutingCall.validAssetId(): String? {
