@@ -107,6 +107,10 @@ class AssetService(
         if (mergedStartMs != null && mergedEndMs != null && mergedStartMs > mergedEndMs)
             throw ValidationException("Start date must not be after end date")
 
+        val effectiveMimetype = req.mimetype ?: existing.mimetype
+        if (req.uri != null && !RequestValidators.isValidUri(req.uri, effectiveMimetype))
+            throw ValidationException("URI scheme not allowed for this content type")
+
         val updated = existing.copy(
             name = req.name ?: existing.name,
             uri = req.uri ?: existing.uri,
