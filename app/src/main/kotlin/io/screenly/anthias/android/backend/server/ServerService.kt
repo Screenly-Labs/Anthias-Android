@@ -13,6 +13,7 @@ import io.screenly.anthias.android.AnthiasApplication
 import io.screenly.anthias.android.MainActivity
 import io.screenly.anthias.android.backend.database.AppDatabase
 import io.screenly.anthias.android.backend.services.OrphanFileCleanupService
+import io.screenly.anthias.android.backend.services.TelemetryService
 import io.ktor.server.engine.EmbeddedServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,6 +53,12 @@ class ServerService : LifecycleService() {
                     dao = app.database.assetDao(),
                     filesDir = filesDir,
                 ).startPeriodicCleanup(this)
+
+                TelemetryService(
+                    context = this@ServerService,
+                    dao = app.database.assetDao(),
+                    settingsDao = app.database.deviceSettingsDao(),
+                ).startPeriodicTelemetry(this)
             }
         }
 
