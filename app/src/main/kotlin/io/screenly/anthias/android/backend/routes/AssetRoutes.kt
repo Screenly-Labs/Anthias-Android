@@ -31,6 +31,8 @@ fun Route.assetRoutes(service: AssetService, filesDir: String) {
             val req = call.receive<AssetRequest>()
             if (!RequestValidators.areDatesOrdered(req.startDate, req.endDate))
                 return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Start date must not be after end date"))
+            if (!RequestValidators.isValidUri(req.uri, req.mimetype))
+                return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("URI scheme not allowed for this content type"))
             val asset = service.createAsset(req)
             broadcast("asset_update", asset.assetId)
             call.respond(HttpStatusCode.Created, asset)
@@ -49,6 +51,8 @@ fun Route.assetRoutes(service: AssetService, filesDir: String) {
             val req = call.receive<AssetRequest>()
             if (!RequestValidators.areDatesOrdered(req.startDate, req.endDate))
                 return@put call.respond(HttpStatusCode.BadRequest, ErrorResponse("Start date must not be after end date"))
+            if (!RequestValidators.isValidUri(req.uri, req.mimetype))
+                return@put call.respond(HttpStatusCode.BadRequest, ErrorResponse("URI scheme not allowed for this content type"))
             val asset = service.updateAsset(id, req)
                 ?: return@put call.respond(HttpStatusCode.NotFound, ErrorResponse("Asset not found"))
 
