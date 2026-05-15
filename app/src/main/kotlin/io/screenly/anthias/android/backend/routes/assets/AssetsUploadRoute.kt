@@ -1,9 +1,16 @@
-package io.screenly.anthias.android.backend.routes
+package io.screenly.anthias.android.backend.routes.assets
 
 import android.graphics.BitmapFactory
 import android.media.*
 import io.screenly.anthias.android.backend.dto.ErrorResponse
 import io.screenly.anthias.android.backend.dto.FileUploadResponse
+import io.screenly.anthias.android.backend.openapi.ApiResponse
+import io.screenly.anthias.android.backend.openapi.EndpointSpec
+import io.screenly.anthias.android.backend.openapi.MediaType
+import io.screenly.anthias.android.backend.openapi.Operation
+import io.screenly.anthias.android.backend.openapi.RequestBody
+import io.screenly.anthias.android.backend.openapi.badRequest
+import io.screenly.anthias.android.backend.openapi.okJson
 import io.screenly.anthias.android.backend.services.DeviceSettingsService
 import io.screenly.anthias.android.backend.validation.RequestValidators
 import io.ktor.http.HttpStatusCode
@@ -16,6 +23,8 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.copyAndClose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 import java.util.UUID
 
@@ -160,8 +169,34 @@ private fun extractImageDimensions(file: File): Pair<Int, Int>? {
     }
 }
 
-fun Route.fileAssetRoutes(filesDir: String, deviceSettingsService: DeviceSettingsService) {
-    post("/assets/file") {
+val assetsUploadSpec = EndpointSpec(
+    path = "/api/v1/assets/file",
+    method = "post",
+    operation = Operation(
+        summary = "Upload a media file asset",
+        operationId = "uploadFileAsset",
+        tags = listOf("assets"),
+        requestBody = RequestBody(
+            description = "Raw file bytes",
+            required = true,
+            content = mapOf(
+                "application/octet-stream" to MediaType(
+                    buildJsonObject {
+                        put("type", "string")
+                        put("format", "binary")
+                    }
+                )
+            )
+        ),
+        responses = mapOf(
+            "201" to okJson("FileUploadResponse"),
+            "400" to badRequest(),
+        ),
+    ),
+)
+
+fun Route.assetsUploadRoute(filesDir: String, deviceSettingsService: DeviceSettingsService) {
+    post("/file") {
         val dir = File(filesDir).also { it.mkdirs() }
         val originalFileName = call.request.header("X-File-Name")
 
