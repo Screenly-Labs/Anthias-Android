@@ -1,9 +1,33 @@
+import { useEffect, useRef, useState } from 'react'
 import { useSocketStore } from '../store/socketStore'
+
+const MIN_VISIBLE_MS = 1_000
 
 export function ReconnectingModal() {
   const { status, retries } = useSocketStore()
+  const [visible, setVisible] = useState(status !== 'connected')
+  const shownAtRef = useRef<number | null>(status !== 'connected' ? Date.now() : null)
+  const timerRef = useRef<number | null>(null)
 
-  if (status === 'connected') return null
+  useEffect(() => {
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+
+    if (status !== 'connected') {
+      if (!shownAtRef.current) shownAtRef.current = Date.now()
+      setVisible(true)
+    } else {
+      const elapsed = shownAtRef.current ? Date.now() - shownAtRef.current : MIN_VISIBLE_MS
+      const remaining = Math.max(0, MIN_VISIBLE_MS - elapsed)
+      timerRef.current = window.setTimeout(() => {
+        setVisible(false)
+        shownAtRef.current = null
+      }, remaining)
+    }
+
+    return () => { if (timerRef.current) window.clearTimeout(timerRef.current) }
+  }, [status])
+
+  if (!visible) return null
 
   return (
     <div className="modal-overlay" style={{ zIndex: 9999 }}>
