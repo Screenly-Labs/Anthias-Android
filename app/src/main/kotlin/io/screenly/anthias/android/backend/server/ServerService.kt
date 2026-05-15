@@ -41,11 +41,12 @@ class ServerService : LifecycleService() {
                     AnthiasApplication.serverState.value = ServerState.PortInUse(SERVER_PORT)
                     return@launch
                 }
-                server = buildServer(
+                val (builtServer, updateCheckService) = buildServer(
                     db = app.database,
                     filesDir = filesDir,
                     context = this@ServerService,
                 )
+                server = builtServer
                 server?.start(wait = false)
                 AnthiasApplication.serverState.value = ServerState.Running
 
@@ -59,6 +60,8 @@ class ServerService : LifecycleService() {
                     dao = app.database.assetDao(),
                     settingsDao = app.database.deviceSettingsDao(),
                 ).startPeriodicTelemetry(this)
+
+                updateCheckService.startPeriodicChecks(this)
             }
         }
 
