@@ -14,8 +14,8 @@ android {
     defaultConfig {
         applicationId = "io.screenly.anthias.android"
         minSdk = 26
-        versionCode = 7
-        versionName = "2026.05.6"
+        versionCode = 8
+        versionName = "2026.05.7"
     }
 
     signingConfigs {
