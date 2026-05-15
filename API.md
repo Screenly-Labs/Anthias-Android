@@ -354,6 +354,46 @@ Re-asserts the player `Activity` to the top of the window stack immediately, wit
 
 ---
 
+### `GET /app/update-check`
+
+Returns the result of the last GitHub release check.
+
+**Response** `200`
+
+```json
+{
+  "current_version": "2026.05.6",
+  "latest_version": "2026.05.7",
+  "last_checked_ms": 1747296000000,
+  "update_available": true
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `current_version` | `string` | The version currently installed on the device |
+| `latest_version` | `string \| null` | Most recent GitHub release tag (stripped of `v` prefix); `null` if no successful check has occurred yet |
+| `last_checked_ms` | `number \| null` | Unix epoch ms of the last successful check; `null` if never checked |
+| `update_available` | `boolean` | `true` when `latest_version` is set and differs from `current_version` |
+
+The app polls GitHub Releases once every 24 hours. On failure it retries up to 5 times with exponential backoff (starting at 1 min, doubling each attempt, capped at 1 hour), then waits another 24 hours. `latest_version` and `last_checked_ms` are only updated on a successful response from GitHub.
+
+---
+
+## Schema
+
+### `GET /openapi.json`
+
+Returns the full OpenAPI 3.0 spec for all `/api/v1` endpoints as JSON.
+
+```
+GET http://<device-ip>:8000/api/v1/openapi.json
+```
+
+The spec includes all paths, operations, parameters, request bodies, and response schemas. You can paste the URL directly into any OpenAPI-compatible tool (Swagger UI, Postman, Insomnia, Scalar, etc.) to get an interactive client.
+
+---
+
 ## WebSocket
 
 `ws://<device-ip>:8000/ws`
