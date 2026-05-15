@@ -1,11 +1,24 @@
 package io.screenly.anthias.android.backend.plugins
 
 import android.content.res.AssetManager
-import io.screenly.anthias.android.backend.routes.appRoutes
-import io.screenly.anthias.android.backend.routes.assetRoutes
-import io.screenly.anthias.android.backend.routes.fileAssetRoutes
-import io.screenly.anthias.android.backend.routes.deviceRoutes
-import io.screenly.anthias.android.backend.routes.thumbnailRoutes
+import io.screenly.anthias.android.backend.routes.openApiSpecRoute
+import io.screenly.anthias.android.backend.routes.app.appBringToFrontRoute
+import io.screenly.anthias.android.backend.routes.app.appRestartRoute
+import io.screenly.anthias.android.backend.routes.app.appUpdateCheckRoute
+import io.screenly.anthias.android.backend.routes.assets.assetContentRoute
+import io.screenly.anthias.android.backend.routes.assets.assetDeleteRoute
+import io.screenly.anthias.android.backend.routes.assets.assetGetRoute
+import io.screenly.anthias.android.backend.routes.assets.assetPatchRoute
+import io.screenly.anthias.android.backend.routes.assets.assetThumbnailRoute
+import io.screenly.anthias.android.backend.routes.assets.assetUpdateRoute
+import io.screenly.anthias.android.backend.routes.assets.assetsCreateRoute
+import io.screenly.anthias.android.backend.routes.assets.assetsErrorsRoute
+import io.screenly.anthias.android.backend.routes.assets.assetsListRoute
+import io.screenly.anthias.android.backend.routes.assets.assetsOrderRoute
+import io.screenly.anthias.android.backend.routes.assets.assetsUploadRoute
+import io.screenly.anthias.android.backend.routes.device.deviceInfoRoute
+import io.screenly.anthias.android.backend.routes.device.deviceSettingsGetRoute
+import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchRoute
 import io.screenly.anthias.android.backend.services.AppService
 import io.screenly.anthias.android.backend.services.AssetService
 import io.screenly.anthias.android.backend.services.DeviceInfoService
@@ -72,17 +85,40 @@ fun Application.configureRouting(
         }
 
         route("/api/v1") {
-            appRoutes(appService, updateCheckService)
-            assetRoutes(assetService, filesDir)
-            fileAssetRoutes(filesDir, deviceSettingsService)
-            deviceRoutes(settingsService = deviceSettingsService, infoService = deviceInfoService)
-            thumbnailRoutes(assetService, thumbnailService)
+            route("/app") {
+                appRestartRoute(appService)
+                appBringToFrontRoute(appService)
+                appUpdateCheckRoute(updateCheckService)
+            }
+            route("/assets") {
+                assetsListRoute(assetService)
+                assetsCreateRoute(assetService)
+                assetsOrderRoute(assetService)
+                assetsErrorsRoute(assetService)
+                assetsUploadRoute(filesDir, deviceSettingsService)
+                assetGetRoute(assetService)
+                assetUpdateRoute(assetService)
+                assetPatchRoute(assetService)
+                assetDeleteRoute(assetService)
+                assetContentRoute(assetService, filesDir)
+                assetThumbnailRoute(assetService, thumbnailService)
+            }
+            route("/device") {
+                route("/settings") {
+                    deviceSettingsGetRoute(deviceSettingsService)
+                    deviceSettingsPatchRoute(deviceSettingsService)
+                }
+                route("/info") {
+                    deviceInfoRoute(deviceInfoService)
+                }
+            }
+            openApiSpecRoute()
         }
 
         get("/assets/{path...}") {
             val path = call.parameters.getAll("path")?.joinToString("/")
                 ?: return@get call.respond(HttpStatusCode.NotFound)
-            
+
             val assetPath = "www/assets/$path"
             val ext = path.substringAfterLast('.', "").lowercase()
             val mime = extMime[ext] ?: "application/octet-stream"
@@ -100,7 +136,7 @@ fun Application.configureRouting(
 
         get("{path...}") {
             val path = call.parameters.getAll("path")?.joinToString("/") ?: ""
-            
+
             if (path.contains(".")) {
                 val assetPath = "www/$path"
                 val ext = path.substringAfterLast('.', "").lowercase()
