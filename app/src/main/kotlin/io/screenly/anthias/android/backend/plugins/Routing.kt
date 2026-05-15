@@ -11,6 +11,7 @@ import io.screenly.anthias.android.backend.services.AssetService
 import io.screenly.anthias.android.backend.services.DeviceInfoService
 import io.screenly.anthias.android.backend.services.DeviceSettingsService
 import io.screenly.anthias.android.backend.services.ThumbnailService
+import io.screenly.anthias.android.backend.services.UpdateCheckService
 import io.screenly.anthias.android.backend.services.WebSocketService
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -52,6 +53,7 @@ fun Application.configureRouting(
     deviceSettingsService: DeviceSettingsService,
     deviceInfoService: DeviceInfoService,
     appService: AppService,
+    updateCheckService: UpdateCheckService,
     filesDir: String,
     assetManager: AssetManager,
 ) {
@@ -70,7 +72,7 @@ fun Application.configureRouting(
         }
 
         route("/api/v1") {
-            appRoutes(appService)
+            appRoutes(appService, updateCheckService)
             assetRoutes(assetService, filesDir)
             fileAssetRoutes(filesDir, deviceSettingsService)
             deviceRoutes(settingsService = deviceSettingsService, infoService = deviceInfoService)

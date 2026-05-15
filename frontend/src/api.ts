@@ -1,4 +1,4 @@
-import type { Asset, AssetRequest, DeviceInfo, DeviceSettings, DeviceSettingsPatch, FileUploadResponse, PlaybackError } from './types'
+import type { Asset, AssetRequest, DeviceInfo, DeviceSettings, DeviceSettingsPatch, FileUploadResponse, PlaybackError, UpdateInfo } from './types'
 import { config } from './config'
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -18,6 +18,7 @@ export const api = {
   app: {
     restart: () => request<void>(`${config.apiBase}/app/restart`, { method: 'POST' }),
     bringToFront: () => request<void>(`${config.apiBase}/app/bring-to-front`, { method: 'POST' }),
+    getUpdateInfo: () => request<UpdateInfo>(`${config.apiBase}/app/update-check`),
   },
 
   assets: {

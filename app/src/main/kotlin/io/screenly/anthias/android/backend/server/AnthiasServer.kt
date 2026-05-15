@@ -14,6 +14,7 @@ import io.screenly.anthias.android.backend.services.AssetService
 import io.screenly.anthias.android.backend.services.DeviceInfoService
 import io.screenly.anthias.android.backend.services.DeviceSettingsService
 import io.screenly.anthias.android.backend.services.ThumbnailService
+import io.screenly.anthias.android.backend.services.UpdateCheckService
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
@@ -21,7 +22,7 @@ import io.ktor.server.engine.embeddedServer
 
 const val SERVER_PORT = 8000
 
-suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): EmbeddedServer<*, *> {
+suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Pair<EmbeddedServer<*, *>, UpdateCheckService> {
     val thumbnailService = ThumbnailService(filesDir)
     val assetService = AssetService(
         dao = db.assetDao(),
@@ -31,18 +32,21 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Em
     val deviceSettingsService = DeviceSettingsService(db.deviceSettingsDao()).also { it.initialize() }
     val deviceInfoService = DeviceInfoService(context)
     val appService = AppService(context)
+    val updateCheckService = UpdateCheckService(context)
 
-    return embeddedServer(CIO, port = SERVER_PORT, host = "0.0.0.0") {
+    val server = embeddedServer(CIO, port = SERVER_PORT, host = "0.0.0.0") {
         module(
             assetService = assetService,
             thumbnailService = thumbnailService,
             deviceSettingsService = deviceSettingsService,
             deviceInfoService = deviceInfoService,
             appService = appService,
+            updateCheckService = updateCheckService,
             filesDir = filesDir,
             assetManager = context.assets
         )
     }
+    return Pair(server, updateCheckService)
 }
 
 fun Application.module(
@@ -51,6 +55,7 @@ fun Application.module(
     deviceSettingsService: DeviceSettingsService,
     deviceInfoService: DeviceInfoService,
     appService: AppService,
+    updateCheckService: UpdateCheckService,
     filesDir: String,
     assetManager: AssetManager,
 ) {
@@ -65,6 +70,7 @@ fun Application.module(
         deviceSettingsService = deviceSettingsService,
         deviceInfoService = deviceInfoService,
         appService = appService,
+        updateCheckService = updateCheckService,
         filesDir = filesDir,
         assetManager = assetManager
     )
