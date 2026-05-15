@@ -79,6 +79,7 @@ export interface DeviceInfo {
   soc_manufacturer: string | null
   soc_model: string | null
   gpu_vendor: string
+  gpu_renderer: string | null
   // Memory / storage (bytes)
   ram_usage: number
   ram_total: number

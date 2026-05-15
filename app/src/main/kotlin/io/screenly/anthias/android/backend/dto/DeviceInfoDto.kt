@@ -23,6 +23,7 @@ data class DeviceInfoResponse(
 
     // GPU
     @SerialName("gpu_vendor") val gpuVendor: String,
+    @SerialName("gpu_renderer") val gpuRenderer: String?,
 
     // Memory (bytes)
     @SerialName("ram_usage") val ramUsage: Long,
