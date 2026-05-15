@@ -144,7 +144,7 @@ export function AssetRow({ asset }: { asset: Asset }) {
               Now playing
             </span>
           )}
-          {asset.asset_id === preloadingId && asset.asset_id !== nowPlayingId && (
+          {asset.asset_id === preloadingId && (
             <span className="inline-flex items-center gap-[0.35em] px-[0.55rem] py-[0.15rem] rounded-full text-[0.72rem] font-semibold bg-[rgba(234,179,8,.15)] text-[#713f12] border border-[rgba(234,179,8,.4)] ml-2">
               Preloading
             </span>
