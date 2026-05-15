@@ -106,6 +106,13 @@ export interface FileUploadResponse {
   default_duration: number | null  // effective default: video duration or settings default
 }
 
+export interface UpdateInfo {
+  current_version: string
+  latest_version: string | null
+  last_checked_ms: number | null
+  update_available: boolean
+}
+
 export type ToastKind = 'success' | 'error' | 'info'
 
 export interface Toast {
