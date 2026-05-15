@@ -317,6 +317,7 @@ Returns hardware and runtime diagnostics. Read-only.
   "soc_manufacturer": "Google",
   "soc_model": "Tensor G2",
   "gpu_vendor": "Imagination Technologies",
+  "gpu_renderer": "PowerVR Rogue GE8300",
   "ram_usage": 1234567890,
   "ram_total": 8589934592,
   "storage_free": 10737418240,
@@ -332,7 +333,7 @@ Returns hardware and runtime diagnostics. Read-only.
 }
 ```
 
-All memory and storage values are in bytes. `can_draw_overlays` reflects the Android `SYSTEM_ALERT_WINDOW` permission, required for the stay-on-top service.
+`gpu_vendor` is read from the `ro.hardware.egl` system property (driver family name, e.g. `"mali"`, `"adreno"`). `gpu_renderer` is the `GL_RENDERER` string queried via a headless EGL context (e.g. `"Mali-G76 MC4"`, `"Adreno (TM) 650"`); `null` if the query fails. All memory and storage values are in bytes. `can_draw_overlays` reflects the Android `SYSTEM_ALERT_WINDOW` permission, required for the stay-on-top service.
 
 ---
 
