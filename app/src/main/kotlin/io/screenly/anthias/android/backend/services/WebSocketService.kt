@@ -22,8 +22,9 @@ object WebSocketService {
         }
     }
 
-    suspend fun broadcast(type: String, assetId: String) {
-        val message = """{"type":"$type","asset_id":"$assetId"}"""
+    suspend fun broadcast(type: String, assetId: String?) {
+        val assetIdJson = if (assetId != null) "\"$assetId\"" else "null"
+        val message = """{"type":"$type","asset_id":$assetIdJson}"""
         val frame = Frame.Text(message)
         sessionsMutex.withLock {
             sessions.values.forEach { session ->

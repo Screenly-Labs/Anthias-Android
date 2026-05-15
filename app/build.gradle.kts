@@ -97,7 +97,7 @@ val media3Version = "1.10.1"
 val coilVersion = "3.4.0"
 
 dependencies {
-    implementation("io.github.514sid:gapless:0.0.12")
+    implementation("io.github.514sid:gapless:0.0.13")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
     implementation(composeBom)

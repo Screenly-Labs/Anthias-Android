@@ -60,7 +60,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 broadcaster.broadcastNowPlaying(event.asset.id)
             }
             is GaplessEvent.Preloading -> viewModelScope.launch {
-                broadcaster.broadcastPreloading(event.asset.id)
+                broadcaster.broadcastPreloading(event.asset?.id)
+            }
+            is GaplessEvent.Idle -> viewModelScope.launch {
+                broadcaster.broadcastIdle()
             }
             is GaplessEvent.Finished -> {}
             is GaplessEvent.PlaybackError -> viewModelScope.launch {
