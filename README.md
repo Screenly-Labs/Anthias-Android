@@ -118,13 +118,13 @@ The production build is bundled by Gradle automatically — you do not need to r
 ┌─────────────────────────────────────────────────────────────┐
 │                      Android App                            │
 │                                                             │
-│  ┌──────────────────┐      ┌───────────────────────────┐   │
-│  │  PlayerScreen    │      │  Ktor HTTP Server :8000   │   │
-│  │  (fullscreen)    │      │                           │   │
-│  │                  │      │  /api/v1/*  ← REST API    │   │
-│  │  GaplessPlayer   │◄─────│  /ws        ← WebSocket   │   │
-│  │  (gapless lib)   │  DB  │  /*         ← React UI    │   │
-│  └──────────────────┘      └───────────────────────────┘   │
+│  ┌──────────────────┐      ┌───────────────────────────┐    │
+│  │  PlayerScreen    │      │  Ktor HTTP Server :8000   │    │
+│  │  (fullscreen)    │      │                           │    │
+│  │                  │      │  /api/v1/*  ← REST API    │    │
+│  │  GaplessPlayer   │◄─────│  /ws        ← WebSocket   │    │
+│  │  (gapless lib)   │  DB  │  /*         ← React UI    │    │
+│  └──────────────────┘      └───────────────────────────┘    │
 │           │                            │                    │
 │           └────────────────────────────┘                    │
 │                     Room DB (SQLite)                        │
