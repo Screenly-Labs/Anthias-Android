@@ -154,7 +154,11 @@ export default function SystemInfo() {
             value={chipsetLabel(info)}
             meta={info.board !== info.hardware ? `Board: ${info.board}` : undefined}
           />
-          <StatCard label="GPU / EGL" value={info.gpu_vendor} />
+          <StatCard
+            label="GPU"
+            value={info.gpu_renderer ?? info.gpu_vendor}
+            meta={info.gpu_renderer ? `Driver: ${info.gpu_vendor}` : undefined}
+          />
         </div>
       </section>
 

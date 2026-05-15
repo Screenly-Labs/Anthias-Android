@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.opengl.EGL14
+import android.opengl.GLES10
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
@@ -70,6 +72,7 @@ class DeviceInfoService(private val context: Context) {
         val gpuVendor = systemProperty("ro.hardware.egl").ifEmpty {
             systemProperty("ro.hardware").ifEmpty { "Unknown" }
         }
+        val gpuRenderer = queryGpuRenderer()
 
         return DeviceInfoResponse(
             deviceUptimeS = deviceUptimeS,
@@ -83,6 +86,7 @@ class DeviceInfoService(private val context: Context) {
             socManufacturer = socManufacturer,
             socModel = socModel,
             gpuVendor = gpuVendor,
+            gpuRenderer = gpuRenderer,
             ramUsage = memoryInfo.totalMem - memoryInfo.availMem,
             ramTotal = memoryInfo.totalMem,
             storageFree = storageFree,
@@ -119,5 +123,35 @@ class DeviceInfoService(private val context: Context) {
             clazz.getMethod("get", String::class.java, String::class.java)
                 .invoke(null, key, "") as String
         } catch (_: Exception) { "" }
+
+        private fun queryGpuRenderer(): String? = try {
+            val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val version = IntArray(2)
+            EGL14.eglInitialize(display, version, 0, version, 1)
+
+            val configAttribs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_NONE,
+            )
+            val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            EGL14.eglChooseConfig(display, configAttribs, 0, configs, 0, 1, numConfigs, 0)
+
+            val contextAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+            val context = EGL14.eglCreateContext(display, configs[0]!!, EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
+
+            val surfaceAttribs = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
+            val surface = EGL14.eglCreatePbufferSurface(display, configs[0]!!, surfaceAttribs, 0)
+
+            EGL14.eglMakeCurrent(display, surface, surface, context)
+            val renderer = GLES10.glGetString(GLES10.GL_RENDERER)
+
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(display, surface)
+            EGL14.eglDestroyContext(display, context)
+            EGL14.eglTerminate(display)
+
+            renderer?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) { null }
     }
 }

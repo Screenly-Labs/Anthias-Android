@@ -146,6 +146,7 @@ private val componentSchemas: Map<String, JsonElement> = buildMap {
         "soc_manufacturer" to stringSchema(),
         "soc_model" to stringSchema(),
         "gpu_vendor" to stringSchema(),
+        "gpu_renderer" to stringSchema(),
         "ram_usage" to numberSchema(),
         "ram_total" to numberSchema(),
         "storage_free" to numberSchema(),
