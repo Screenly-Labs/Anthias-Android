@@ -1,0 +1,30 @@
+# Android
+.gradle/
+build/
+local.properties
+
+# Signing
+*.jks
+*.keystore
+
+# IDE
+.idea/
+
+# Generated Android outputs
+*.apk
+*.aab
+captures/
+outputs/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Generated web assets copied into Android
+app/src/main/assets/www/
+
+# Release packaging
+app/release/
+
+.claude/*
+!.claude/commands

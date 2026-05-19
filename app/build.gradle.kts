@@ -1,0 +1,148 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
+android {
+    namespace = "io.screenly.anthias"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "io.screenly.anthias.android"
+        minSdk = 26
+        versionCode = 8
+        versionName = "2026.05.7"
+    }
+
+    signingConfigs {
+        create("release") {
+            val props = Properties()
+            val localPropsFile = rootProject.file("local.properties")
+            if (localPropsFile.exists()) localPropsFile.inputStream().use(props::load)
+
+            fun env(envKey: String, propKey: String): String? =
+                System.getenv(envKey) ?: props.getProperty(propKey)
+
+            storeFile     = env("SIGNING_STORE_FILE",     "signing.storeFile")?.let { file(it) }
+            storePassword = env("SIGNING_STORE_PASSWORD", "signing.storePassword")
+            keyAlias      = env("SIGNING_KEY_ALIAS",      "signing.keyAlias")
+            keyPassword   = env("SIGNING_KEY_PASSWORD",   "signing.keyPassword")
+        }
+    }
+
+    buildTypes {
+        release {
+            val rel = signingConfigs.getByName("release")
+            if (rel.storeFile != null) signingConfig = rel
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        viewBinding = true
+        compose = true
+        buildConfig = true
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+val bunPath = "${System.getProperty("user.home")}/.bun/bin/bun"
+
+val installFrontend by tasks.registering(Exec::class) {
+    workingDir = rootProject.file("frontend")
+    commandLine(bunPath, "install")
+
+    inputs.file(rootProject.file("frontend/package.json"))
+    outputs.dir(rootProject.file("frontend/node_modules"))
+}
+
+val buildFrontend by tasks.registering(Exec::class) {
+    dependsOn(installFrontend)
+    workingDir = rootProject.file("frontend")
+    commandLine(bunPath, "run", "build")
+
+    inputs.dir(rootProject.file("frontend/src"))
+    inputs.file(rootProject.file("frontend/vite.config.ts"))
+    inputs.file(rootProject.file("frontend/package.json"))
+    outputs.dir(rootProject.file("frontend/dist"))
+}
+
+val copyFrontendAssets by tasks.registering(Copy::class) {
+    dependsOn(buildFrontend)
+    from(rootProject.file("frontend/dist"))
+    into(project.file("src/main/assets/www"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(copyFrontendAssets)
+}
+
+val ktorVersion = "3.5.0"
+val roomVersion = "2.8.4"
+val media3Version = "1.10.1"
+val coilVersion = "3.4.0"
+
+dependencies {
+    implementation("io.github.514sid:gapless:0.0.13")
+
+    val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
+    implementation(composeBom)
+
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-smoothstreaming:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-ui-compose:$media3Version")
+
+    implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
+
+    implementation("io.ktor:ktor-server-core:$ktorVersion")
+    implementation("io.ktor:ktor-server-cio:$ktorVersion")
+    implementation("io.ktor:ktor-server-content-negotiation:$ktorVersion")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
+    implementation("io.ktor:ktor-server-status-pages:$ktorVersion")
+    implementation("io.ktor:ktor-server-cors:$ktorVersion")
+    implementation("io.ktor:ktor-server-websockets:$ktorVersion")
+    implementation("io.ktor:ktor-server-call-logging:$ktorVersion")
+    implementation("io.ktor:ktor-server-partial-content:$ktorVersion")
+
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+
+    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+}
