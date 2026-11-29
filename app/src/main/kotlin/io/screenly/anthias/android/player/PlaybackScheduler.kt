@@ -98,10 +98,9 @@ class PlaybackScheduler(
         scope.launch { play(playlist.previous((awaiting ?: current)?.assetId)) }
     }
 
-    override fun show(assetId: String): Boolean {
-        val asset = playlist.get(assetId)?.takeIf { it.isActive() } ?: return false
-        scope.launch { play(asset) }
-        return true
+    override fun show(assetId: String) {
+        // The playlist is only touched on the main thread, so look the asset up there.
+        scope.launch { playlist.get(assetId)?.let(::play) }
     }
 
     // ---- schedule ----
@@ -139,11 +138,13 @@ class PlaybackScheduler(
         controller.stop()
         _state.value = if (playlist.isEmpty) State.Empty else State.Idle
         listener.onIdle()
-        // Assets come into their window as time passes; look again shortly.
+        // Assets come into their window as time passes. Wake when the next one is due (a start
+        // date, a time window opening, a new day), and at least every few seconds regardless.
         idleJob?.cancel()
         idleJob = scope.launch {
             while (isActive) {
-                delay(IDLE_RECHECK_MS)
+                val due = playlist.msUntilNextChange() ?: IDLE_RECHECK_MS
+                delay((due + IDLE_SLACK_MS).coerceIn(IDLE_SLACK_MS, IDLE_RECHECK_MS))
                 if (playlist.hasActive()) {
                     playNext(null)
                     break
@@ -236,5 +237,6 @@ class PlaybackScheduler(
         const val TAG = "PlaybackScheduler"
         const val SKIP_DELAY_MS = 1_000L
         const val IDLE_RECHECK_MS = 5_000L
+        const val IDLE_SLACK_MS = 20L
     }
 }

@@ -4,10 +4,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.openapi.ApiResponse
 import io.screenly.anthias.android.backend.openapi.EndpointSpec
 import io.screenly.anthias.android.backend.openapi.Operation
 import io.screenly.anthias.android.backend.openapi.pathParam
+import io.screenly.anthias.android.backend.services.AssetService
 import io.screenly.anthias.android.backend.validation.ApiError
 import io.screenly.anthias.android.player.PlaybackControl
 
@@ -29,7 +31,7 @@ val assetsControlSpec = EndpointSpec(
     ),
 )
 
-fun Route.assetsControlRoute() {
+fun Route.assetsControlRoute(service: AssetService) {
     get("/control/{command}") {
         val target = PlaybackControl.target
             ?: throw ApiError.detail("The player isn't running.", HttpStatusCode.ServiceUnavailable)
@@ -37,8 +39,17 @@ fun Route.assetsControlRoute() {
         when {
             command == "next" -> target.next()
             command == "previous" -> target.previous()
-            command.startsWith("asset&") -> if (!target.show(command.removePrefix("asset&"))) {
-                throw ApiError.detail("That asset isn't in the playlist or isn't active now.", HttpStatusCode.NotFound)
+            command.startsWith("asset&") -> {
+                // Checked against the database, not the player's copy of the playlist, which can be
+                // a moment behind a change just made through the API.
+                val asset = service.getEntity(command.removePrefix("asset&"))
+                if (asset == null || !asset.isActive()) {
+                    throw ApiError.detail(
+                        "That asset isn't in the playlist or isn't active now.",
+                        HttpStatusCode.NotFound
+                    )
+                }
+                target.show(asset.assetId)
             }
             else -> throw ApiError.detail(
                 "Unknown command. Use next, previous or asset&{asset_id}.",

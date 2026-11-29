@@ -77,7 +77,7 @@ fun Application.configureRouting(services: Services, filesDir: String, assetMana
                 assetsCreateRoute(services.assets)
                 assetsOrderRoute(services.assets)
                 assetsErrorsRoute(services.assets)
-                assetsControlRoute()
+                assetsControlRoute(services.assets)
                 assetGetRoute(services.assets)
                 assetUpdateRoute(services.assets)
                 assetPatchRoute(services.assets)

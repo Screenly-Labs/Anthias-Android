@@ -5,12 +5,13 @@ package io.screenly.anthias.android.player
  * The player registers itself while it exists.
  */
 object PlaybackControl {
+    /** Safe to call from any thread: the player hops to its own. */
     interface Target {
         fun next()
         fun previous()
 
-        /** False when the asset isn't in the playlist or isn't active now. */
-        fun show(assetId: String): Boolean
+        /** Shows the asset now. The caller checks first that it exists and is active. */
+        fun show(assetId: String)
     }
 
     @Volatile

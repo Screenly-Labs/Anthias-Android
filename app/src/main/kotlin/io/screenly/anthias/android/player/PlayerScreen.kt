@@ -29,7 +29,14 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
     }
 
     // Made once: the player is rebuilt whenever its config changes.
-    val webConfig = remember { GaplessWebConfig(enableChromeDebugging = BuildConfig.DEBUG) }
+    val webConfig = remember {
+        GaplessWebConfig(
+            enableChromeDebugging = BuildConfig.DEBUG,
+            // gapless gives each WebView a black background, so a page that sets none of its own
+            // showed as black text on black. A browser, and Anthias's own viewer, show white.
+            configureWebView = { view -> view.setBackgroundColor(android.graphics.Color.WHITE) },
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         GaplessPlayer(

@@ -2,7 +2,10 @@ package io.screenly.anthias.android.player
 
 import io.screenly.anthias.android.backend.database.AssetEntity
 import io.screenly.anthias.android.backend.models.isActive
+import io.screenly.anthias.android.backend.models.normalizeTime
+import io.screenly.anthias.android.backend.models.playDaysList
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
 
@@ -67,6 +70,30 @@ class Playlist(
             if (asset.isActive(now, zone())) return asset
         }
         return null
+    }
+
+    /**
+     * Milliseconds until an asset may become active: the soonest future start date, time-window
+     * opening or midnight (play days) among the assets. Null when nothing is pending.
+     */
+    fun msUntilNextChange(now: Instant = Instant.now()): Long? {
+        val zone = zone()
+        val local = now.atZone(zone)
+        val nowMs = now.toEpochMilli()
+        val candidates = mutableListOf<Long>()
+        for (asset in assets) {
+            if (!asset.isEnabled || asset.endDate <= nowMs) continue
+            if (asset.startDate > nowMs) candidates += asset.startDate - nowMs
+            asset.playTimeFrom?.let(::normalizeTime)?.let { from ->
+                var opens = local.toLocalDate().atTime(LocalTime.parse(from)).atZone(zone)
+                if (!opens.isAfter(local)) opens = opens.plusDays(1)
+                candidates += opens.toInstant().toEpochMilli() - nowMs
+            }
+            if (asset.playDaysList().size < 7) {
+                candidates += local.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - nowMs
+            }
+        }
+        return candidates.minOrNull()
     }
 
     private fun firstActive(ids: List<String>, now: Instant): AssetEntity? =
