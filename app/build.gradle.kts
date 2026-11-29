@@ -56,6 +56,9 @@ android {
         warningsAsErrors = true
         abortOnError = true
         sarifReport = true
+        // These report newer releases of AGP and libraries, so they would fail the build whenever
+        // something upstream ships, with no change here. Updating dependencies is a separate job.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
 
     buildFeatures {
