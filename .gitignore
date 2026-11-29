@@ -28,3 +28,8 @@ app/release/
 
 .claude/*
 !.claude/commands
+# Community OpenGrep rules, fetched by scripts/opengrep.sh
+.opengrep/community/
+
+# Static analysis reports
+reports/

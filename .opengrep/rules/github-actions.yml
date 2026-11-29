@@ -1,0 +1,33 @@
+rules:
+  - id: anthias-pull-request-target
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      pull_request_target runs with a write token and repository secrets on code
+      from forks. Use pull_request; the CI here needs no secrets.
+    metadata:
+      technology: [github-actions]
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      category: security
+      cwe: "CWE-829: Inclusion of Functionality from Untrusted Control Sphere"
+    paths:
+      include: [".github/workflows/*"]
+    pattern-regex: '\bpull_request_target\b'
+
+  - id: anthias-workflow-write-all
+    languages: [yaml]
+    severity: ERROR
+    message: Grant each job only the permissions it uses instead of write-all.
+    metadata:
+      technology: [github-actions]
+      subcategory: [audit]
+      confidence: HIGH
+      likelihood: LOW
+      impact: MEDIUM
+      category: security
+    paths:
+      include: [".github/workflows/*"]
+    pattern: "permissions: write-all"

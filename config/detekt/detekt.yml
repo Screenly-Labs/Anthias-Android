@@ -1,0 +1,28 @@
+# Builds on detekt's default config (--build-upon-default-config); only the
+# differences are listed here. Existing findings are in baseline.xml.
+
+naming:
+  FunctionNaming:
+    # Composables are PascalCase by convention
+    ignoreAnnotated: ['Composable']
+
+complexity:
+  LongMethod:
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    # Layout sizes in Compose (16.dp, 0.5f, ...) read better inline
+    ignoreAnnotated: ['Composable', 'Preview']
+  # The ktlint rules under `formatting` already report these
+  WildcardImport:
+    active: false
+  MaxLineLength:
+    active: false
+
+formatting:
+  # ktlint's own rules; Compose functions are PascalCase
+  FunctionName:
+    active: false

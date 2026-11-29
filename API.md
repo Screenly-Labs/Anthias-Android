@@ -397,6 +397,7 @@ The spec includes all paths, operations, parameters, request bodies, and respons
 
 ## WebSocket
 
+<!-- nosemgrep: javascript.lang.security.detect-insecure-websocket — the device serves plain HTTP on the LAN, so ws:// is its only WebSocket scheme -->
 `ws://<device-ip>:8000/ws`
 
 Connect to receive real-time push notifications when playlist or playback state changes. Multiple simultaneous connections are supported.

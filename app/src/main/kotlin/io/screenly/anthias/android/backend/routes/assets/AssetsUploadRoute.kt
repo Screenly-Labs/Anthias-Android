@@ -1,6 +1,7 @@
 package io.screenly.anthias.android.backend.routes.assets
 
 import android.graphics.BitmapFactory
+import android.util.Log
 import android.media.*
 import io.screenly.anthias.android.backend.dto.ErrorResponse
 import io.screenly.anthias.android.backend.dto.FileUploadResponse
@@ -21,6 +22,7 @@ import io.ktor.server.routing.post
 import io.ktor.util.cio.writeChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.copyAndClose
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -81,8 +83,15 @@ private suspend fun saveRawFile(
 
     val file = File(dir, fileName)
 
-    withContext(Dispatchers.IO) {
-        channel.copyAndClose(file.writeChannel())
+    var complete = false
+    try {
+        withContext(Dispatchers.IO) {
+            channel.copyAndClose(file.writeChannel())
+        }
+        complete = true
+    } finally {
+        // Don't leave a partial upload behind, whether it failed or the client went away
+        if (!complete) file.delete()
     }
 
     return file.absolutePath to extension
@@ -207,7 +216,10 @@ fun Route.assetsUploadRoute(filesDir: String, deviceSettingsService: DeviceSetti
 
         val (filePath, extension) = try {
             saveRawFile(call.receiveChannel(), dir, originalFileName)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            Log.w("AssetsUploadRoute", "Upload failed: $e")
             call.respond(
                 HttpStatusCode.InternalServerError,
                 ErrorResponse("Upload failed")

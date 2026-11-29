@@ -120,6 +120,7 @@ export function AssetRow({ asset }: { asset: Asset }) {
         <td className={`${cell} w-8`}>
           <span
             className="cursor-grab opacity-55 text-[#5e5868] transition-opacity flex-none hover:opacity-100"
+            // nosemgrep: typescript.react.best-practice.react-props-spreading — dnd-kit's drag handle API is these two spreads
             {...attributes} {...listeners}
             aria-label="Drag to reorder"
           >
