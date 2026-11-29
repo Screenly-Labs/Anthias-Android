@@ -109,7 +109,7 @@ val media3Version = "1.11.1"
 val coilVersion = "3.4.0"
 
 dependencies {
-    implementation("io.screenly.labs:gapless:0.3.0")
+    implementation("io.screenly.labs:gapless:2026.11.0")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
     implementation(composeBom)
