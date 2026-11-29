@@ -20,8 +20,22 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
-/** "No end date": 9999-12-31T23:59:59Z. */
+/** "No end date": 9999-12-31T23:59:59Z (milliseconds; database version 1 to 2 only). */
 const val FOREVER_MS = 253_402_300_799_000L
+
+/** "No end date": 9999-12-31T23:59:59Z, in microseconds like the stored dates. */
+const val FOREVER_US = FOREVER_MS * 1000
+
+/**
+ * Asset dates are kept in epoch **microseconds**, as Anthias (Django) keeps
+ * them. A controller compares the dates a screen returns with its own to
+ * the microsecond, so rounding to milliseconds made every publish re-send
+ * assets created in the Anthias UI.
+ */
+fun Instant.toEpochMicros(): Long = Math.addExact(Math.multiplyExact(epochSecond, 1_000_000L), (nano / 1000).toLong())
+
+fun instantOfMicros(micros: Long): Instant =
+    Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L), Math.floorMod(micros, 1_000_000L) * 1000)
 
 /** Same caps as Anthias (`app/models.py`). */
 const val DURATION_S_MAX = 365L * 24 * 60 * 60
@@ -76,8 +90,8 @@ val AssetEntity.isLocalFile: Boolean get() = uri.startsWith("/")
  * (from > to) belongs to the day it starts on.
  */
 fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
-    val nowMs = now.toEpochMilli()
-    if (!isEnabled || nowMs <= startDate || nowMs >= endDate) return false
+    val nowUs = now.toEpochMicros()
+    if (!isEnabled || nowUs <= startDate || nowUs >= endDate) return false
 
     val local = ZonedDateTime.ofInstant(now, zone)
     val weekday = local.dayOfWeek.value

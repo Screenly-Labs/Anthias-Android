@@ -5,6 +5,7 @@ import io.screenly.anthias.android.backend.models.ALL_DAYS
 import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.models.normalizeTime
 import io.screenly.anthias.android.backend.models.playDaysList
+import io.screenly.anthias.android.backend.models.toEpochMicros
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -114,10 +115,11 @@ class Playlist(
         val zone = zone()
         val local = now.atZone(zone)
         val nowMs = now.toEpochMilli()
+        val nowUs = now.toEpochMicros()
         val candidates = mutableListOf<Long>()
         for (asset in assets) {
-            if (!asset.isEnabled || asset.endDate <= nowMs) continue
-            if (asset.startDate > nowMs) candidates += asset.startDate - nowMs
+            if (!asset.isEnabled || asset.endDate <= nowUs) continue
+            if (asset.startDate > nowUs) candidates += (asset.startDate - nowUs + 999) / 1000
             asset.playTimeFrom?.let(::normalizeTime)?.let { from ->
                 var opens = local.toLocalDate().atTime(LocalTime.parse(from)).atZone(zone)
                 if (!opens.isAfter(local)) opens = opens.plusDays(1)

@@ -127,6 +127,10 @@ check('order applied', order[page['asset_id']] == 0 and order[image['asset_id']]
 r = requests.patch(f"{BASE}/assets/{image['asset_id']}", json={'start_date': '1970-01-01T00:00:00+00:00', 'end_date': '1970-01-01T00:00:01+00:00'})
 check('never-window makes the asset inactive', r.status_code == 200 and r.json()['is_active'] is False, r.text)
 
+# A controller compares dates to the microsecond (mirror._drifted); they must come back unrounded.
+r = requests.patch(f"{BASE}/assets/{page['asset_id']}", json={'start_date': '2026-07-14T16:51:46.327238+00:00'})
+check('microsecond dates round-trip', r.json().get('start_date') == '2026-07-14T16:51:46.327238Z', r.json().get('start_date'))
+
 r = requests.get(f'{BASE}/info')
 i = r.json()
 check('GET /info has the health fields',

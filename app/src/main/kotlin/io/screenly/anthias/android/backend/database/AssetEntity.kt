@@ -25,8 +25,8 @@ data class AssetEntity(
     val name: String,
     val uri: String,
     val mimetype: String,
-    @ColumnInfo(name = "start_date") val startDate: Long, // epoch ms, UTC
-    @ColumnInfo(name = "end_date") val endDate: Long, // epoch ms, UTC
+    @ColumnInfo(name = "start_date") val startDate: Long, // epoch µs, UTC (database v3+)
+    @ColumnInfo(name = "end_date") val endDate: Long, // epoch µs, UTC
     val duration: Long, // seconds
     @ColumnInfo(name = "is_enabled") val isEnabled: Boolean = false,
     val nocache: Boolean = false,

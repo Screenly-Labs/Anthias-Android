@@ -99,9 +99,7 @@ class ControllerPush(
                     events.trySend(Event.Closed("closed by the controller ($code $reason)"))
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    events.trySend(
-                        Event.Closed("closed ($code)")
-                    )
+                    events.trySend(Event.Closed("closed ($code)"))
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     events.trySend(Event.Closed(t.message ?: t.javaClass.simpleName))
