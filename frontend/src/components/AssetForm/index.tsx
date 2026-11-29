@@ -70,8 +70,8 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
-    let uri = url
-    let mimetype = 'text/html'
+    let uri: string
+    let mimetype: string
     let uploadedWidth: number | null = null
     let uploadedHeight: number | null = null
     let uploadedDefaultDurationMs: number | null = null

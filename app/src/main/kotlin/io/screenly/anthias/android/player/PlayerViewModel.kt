@@ -95,7 +95,7 @@ private fun AssetEntity.toGaplessAsset(): GaplessAsset? {
     )
 }
 
-private fun parsePlayDays(json: String?): Set<DayOfWeek>? {
+internal fun parsePlayDays(json: String?): Set<DayOfWeek>? {
     if (json.isNullOrBlank() || json == "[]" || json == "null") return null
     return json.trim('[', ']', ' ')
         .split(',')
