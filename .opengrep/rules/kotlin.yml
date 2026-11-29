@@ -1,0 +1,111 @@
+rules:
+  - id: anthias-request-path-into-file
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      A value from the HTTP request reaches a java.io.File path without passing
+      through RequestValidators. A crafted name such as `../../shared_prefs/x.xml`
+      would read or overwrite files outside the asset directory. Validate it first
+      (RequestValidators) or derive the file name on the device.
+    metadata:
+      technology: [kotlin, ktor]
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      category: security
+      cwe: "CWE-22: Path Traversal"
+    mode: taint
+    pattern-sources:
+      - pattern: call.parameters[...]
+      - pattern: call.parameters.$GET(...)
+      - pattern: call.request.header(...)
+      - pattern: call.request.headers[...]
+      - pattern: call.request.queryParameters[...]
+      - pattern: call.receiveText()
+    pattern-sanitizers:
+      - by-side-effect: true
+        patterns:
+          - pattern: RequestValidators.$CHECK($X, ...)
+          - focus-metavariable: $X
+      # header(...)?.also { if (!RequestValidators.isValidX(it)) throw ... }
+      - pattern: |
+          $E?.also {
+            if (!RequestValidators.$CHECK(it)) throw $ERR
+          }
+    pattern-sinks:
+      - pattern: File($PATH)
+      - pattern: File($DIR, $PATH)
+      - pattern: Paths.get(...)
+      - pattern: Path.of(...)
+
+  - id: anthias-trust-all-certificates
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      This X509TrustManager accepts every certificate, which turns TLS into
+      plain text for anyone on the network. Check the chain, or pin the peer's
+      certificate or key.
+    metadata:
+      technology: [kotlin, android]
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      category: security
+      cwe: "CWE-295: Improper Certificate Validation"
+    pattern-either:
+      - pattern: |
+          override fun checkServerTrusted(...) {}
+      - pattern: |
+          override fun checkClientTrusted(...) {}
+
+  - id: anthias-permissive-hostname-verifier
+    languages: [kotlin]
+    severity: ERROR
+    message: A HostnameVerifier that always returns true accepts any server's certificate for any host.
+    metadata:
+      technology: [kotlin, android]
+      subcategory: [vuln]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      category: security
+      cwe: "CWE-297: Improper Validation of Certificate with Host Mismatch"
+    pattern: HostnameVerifier { $A, $B -> true }
+
+  - id: anthias-shell-command-string
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      Runtime.exec with a single interpolated string splits it on whitespace, so
+      a value containing spaces becomes extra arguments. Pass an array of
+      arguments instead.
+    metadata:
+      technology: [kotlin, android]
+      subcategory: [vuln]
+      confidence: MEDIUM
+      likelihood: LOW
+      impact: MEDIUM
+      category: security
+      cwe: "CWE-88: Argument Injection"
+    pattern: Runtime.getRuntime().exec("...$X...")
+
+  - id: anthias-insecure-random
+    languages: [kotlin]
+    severity: WARNING
+    message: >-
+      java.util.Random and kotlin.random.Random are predictable. Use
+      java.security.SecureRandom for tokens, keys, salts and ids.
+    metadata:
+      technology: [kotlin]
+      subcategory: [audit]
+      confidence: MEDIUM
+      likelihood: LOW
+      impact: MEDIUM
+      category: security
+      cwe: "CWE-338: Use of Cryptographically Weak PRNG"
+    pattern-either:
+      - pattern: java.util.Random(...)
+      - pattern: kotlin.random.Random.$FN(...)
+      - pattern: Random.Default.$FN(...)

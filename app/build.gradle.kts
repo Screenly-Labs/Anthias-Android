@@ -49,6 +49,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // Existing findings live in the baseline; anything new, warnings included, fails the build.
+        // To accept the current state again: delete lint-baseline.xml and run ./gradlew lint.
+        baseline = file("lint-baseline.xml")
+        warningsAsErrors = true
+        abortOnError = true
+        sarifReport = true
+        // These report newer releases of AGP and libraries, so they would fail the build whenever
+        // something upstream ships, with no change here. Updating dependencies is a separate job.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+    }
+
     buildFeatures {
         viewBinding = true
         compose = true

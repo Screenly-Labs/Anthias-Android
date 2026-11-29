@@ -112,6 +112,21 @@ The production build is bundled by Gradle automatically — you do not need to r
 
 ---
 
+## Static Analysis
+
+CI runs these on every pull request, uploads their SARIF to GitHub code scanning, and fails on new findings:
+
+| Check | Run locally | Existing findings |
+|---|---|---|
+| [OpenGrep](https://github.com/opengrep/opengrep) (community rules for Kotlin, Java, TypeScript/React, GitHub Actions, YAML, Dockerfile and secrets, plus [`.opengrep/rules`](.opengrep/rules)) | `scripts/opengrep.sh` | Only ERROR-severity findings fail the build. Suppress a false positive on its line, or the line before, with `nosemgrep: <rule-id> — <reason>` |
+| [detekt](https://detekt.dev) with its ktlint formatting rules | `scripts/detekt.sh` (Java 17+; `--auto-correct` fixes formatting) | [`config/detekt/baseline.xml`](config/detekt/baseline.xml) |
+| Android lint, warnings as errors | `./gradlew lint` | [`app/lint-baseline.xml`](app/lint-baseline.xml) |
+| ESLint and `tsc --noEmit` | `bun run lint`, `bun run typecheck` in `frontend/` | — |
+
+Both scripts download pinned, checksummed releases into `~/.cache`.
+
+---
+
 ## Architecture
 
 ```

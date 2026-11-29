@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.util.Log
 import io.screenly.anthias.android.backend.database.AssetDao
 import io.screenly.anthias.android.backend.database.DeviceSettingsDao
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -21,6 +22,8 @@ import java.security.SecureRandom
 private const val TAG = "TelemetryService"
 
 private const val ANALYTICS_MEASURE_ID = "G-S3VX8HTPK7"
+
+// nosemgrep: generic.secrets.gitleaks.generic-api-key — GA4 Measurement Protocol secret; it ships in every APK and can only send events
 private const val ANALYTICS_API_SECRET = "G8NcBpRIS9qBsOj3ODK8gw"
 private const val ANALYTICS_URL = "https://www.google-analytics.com/mp/collect"
 private const val ANALYTICS_TIMEOUT_MS = 5_000
@@ -123,6 +126,8 @@ class TelemetryService(
     private suspend fun getAssetCounts(): Map<String, Int> {
         val mimetypes = try {
             dao.getEnabledMimetypes()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d(TAG, "asset mimetype query failed: $e")
             emptyList()

@@ -16,28 +16,35 @@ jobs:
   android:
     name: Android tests, build and lint
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload the lint SARIF
+      actions: read # upload-sarif reads the workflow run
 
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6.2.0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v4.0.4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # The Gradle build runs the frontend build too (preBuild → copyFrontendAssets)
-      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
+      # Lint fails on anything not in app/lint-baseline.xml, warnings included
       - name: Unit tests, debug build and lint
         run: ./gradlew :app:testDebugUnitTest assembleDebug lint
 
       - name: Upload test reports
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-test-reports
           path: |
@@ -47,26 +54,119 @@ jobs:
 
       - name: Upload lint report
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-lint-report
-          path: app/build/reports/lint-results-*.*
+          path: |
+            app/build/reports/lint-results-*.*
+            app/lint-baseline.xml
           if-no-files-found: ignore
 
+      - name: Upload lint SARIF to code scanning
+        if: always() && hashFiles('app/build/reports/lint-results-debug.sarif') != ''
+        # Code scanning has to be enabled for the repo (Settings → Code security); until then this
+        # step fails without failing the job
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: app/build/reports/lint-results-debug.sarif
+          category: android-lint
+
+  detekt:
+    name: detekt
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload the detekt SARIF
+      actions: read # upload-sarif reads the workflow run
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Fails on anything not in config/detekt/baseline.xml
+      - name: detekt
+        run: scripts/detekt.sh --report sarif:reports/detekt.sarif --report html:reports/detekt.html
+
+      - name: Upload detekt report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: detekt-report
+          path: reports/
+          if-no-files-found: ignore
+
+      - name: Upload detekt SARIF to code scanning
+        if: always() && hashFiles('reports/detekt.sarif') != ''
+        # Code scanning has to be enabled for the repo (Settings → Code security); until then this
+        # step fails without failing the job
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: reports/detekt.sarif
+          category: detekt
+
+  opengrep:
+    name: OpenGrep
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload the OpenGrep SARIF
+      actions: read # upload-sarif reads the workflow run
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: OpenGrep
+        run: |
+          mkdir -p reports
+          scripts/opengrep.sh --sarif-output=reports/opengrep.sarif --json-output=reports/opengrep.json
+
+      - name: Upload OpenGrep SARIF to code scanning
+        if: always() && hashFiles('reports/opengrep.sarif') != ''
+        # Code scanning has to be enabled for the repo (Settings → Code security); until then this
+        # step fails without failing the job
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: reports/opengrep.sarif
+          category: opengrep
+
+      # Every finding goes to code scanning; only ERROR-severity ones fail the build
+      - name: Fail on ERROR findings
+        run: |
+          errors="$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' reports/opengrep.json)"
+          jq -r '.results[] | select(.extra.severity == "ERROR")
+            | "::error file=\(.path),line=\(.start.line)::\(.check_id): \(.extra.message)"' reports/opengrep.json
+          echo "$errors ERROR-severity finding(s)"
+          [ "$errors" -eq 0 ]
+
   frontend:
-    name: Frontend lint and build
+    name: Frontend lint, typecheck and build
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
 
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - run: bun install --frozen-lockfile
 
       - run: bun run lint
+
+      - run: bun run typecheck
 
       - run: bun run build
