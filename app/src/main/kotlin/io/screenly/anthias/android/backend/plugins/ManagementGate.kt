@@ -57,15 +57,20 @@ fun Application.configureManagementGate(service: ManagementService, m2m: M2MServ
                     !auth.isValidSession(call.request.cookies[AuthService.SESSION_COOKIE]) &&
                     !auth.isValidBasic(call.request.header("Authorization"))
                 ) {
-                    return@onCall call.respond(
-                        HttpStatusCode.Unauthorized,
-                        detail("Authentication credentials were not provided.")
-                    )
+                    val message = if (call.request.header("Authorization") != null) {
+                        "Invalid username or password."
+                    } else {
+                        "Authentication credentials were not provided."
+                    }
+                    return@onCall call.respond(HttpStatusCode.Unauthorized, detail(message))
                 }
                 if (path.startsWith("/api/v2/pairing")) {
                     return@onCall call.respond(HttpStatusCode.NotFound, detail("Not available on this port."))
                 }
-                if (service.isManaged && path.startsWith("/api/") && !path.startsWith("/api/v2/management")) {
+                // Signing in and the management page stay reachable, so a person can sign in and Leave.
+                if (service.isManaged && path.startsWith("/api/") &&
+                    !path.startsWith("/api/v2/management") && !path.startsWith("/api/v2/auth/")
+                ) {
                     call.respond(
                         HttpStatusCode.Forbidden,
                         detail("This screen is managed by a multi-screen controller. Use the controller to change it."),

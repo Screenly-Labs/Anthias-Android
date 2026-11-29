@@ -110,9 +110,13 @@ fun Route.pairingRoutes(service: ManagementService) {
                 put("managed", JsonPrimitive(service.isManaged))
                 put(
                     "controller_name",
-                    if (service.isManaged) JsonPrimitive(
-                        service.controllerName
-                    ) else kotlinx.serialization.json.JsonNull
+                    if (service.isManaged) {
+                        JsonPrimitive(
+                            service.controllerName
+                        )
+                    } else {
+                        kotlinx.serialization.json.JsonNull
+                    }
                 )
             }
         )
