@@ -160,6 +160,7 @@ class PlaybackScheduler(
                 current = asset
                 awaiting = null
                 staged = null
+                playlist.onStarted(asset.assetId)
                 _state.value = State.Playing
                 listener.onStarted(asset.assetId)
                 stageNext()
