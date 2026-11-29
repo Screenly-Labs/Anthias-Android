@@ -119,7 +119,8 @@ class ManagementService(
     suspend fun join(snippet: String, screenHost: String): JsonObject = withContext(Dispatchers.IO) {
         if (!authEnabled()) {
             throw bad(
-                "Turn on authentication before joining a controller. While authentication is off the API is open to anyone on the network, so a controller token would not protect it."
+                "Turn on authentication before joining a controller. While authentication is off the API is open " +
+                    "to anyone on the network, so a controller token would not protect it.",
             )
         }
         if (state == ManagementStore.State.APPROVED) {

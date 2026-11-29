@@ -29,12 +29,12 @@ import io.screenly.anthias.android.backend.routes.assets.assetsErrorsRoute
 import io.screenly.anthias.android.backend.routes.assets.assetsListRoute
 import io.screenly.anthias.android.backend.routes.assets.assetsOrderRoute
 import io.screenly.anthias.android.backend.routes.assets.fileAssetRoute
+import io.screenly.anthias.android.backend.routes.auth.authRoutes
 import io.screenly.anthias.android.backend.routes.device.deviceSettingsGetRoute
 import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchRoute
 import io.screenly.anthias.android.backend.routes.device.displayPowerRoute
 import io.screenly.anthias.android.backend.routes.device.infoRoute
 import io.screenly.anthias.android.backend.routes.device.rebootRoute
-import io.screenly.anthias.android.backend.routes.auth.authRoutes
 import io.screenly.anthias.android.backend.routes.management.managementRoutes
 import io.screenly.anthias.android.backend.routes.management.pairingRoutes
 import io.screenly.anthias.android.backend.routes.openApiSpecRoute

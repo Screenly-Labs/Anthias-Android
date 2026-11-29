@@ -64,7 +64,8 @@ fun Route.authRoutes(auth: AuthService) {
     }
 
     get("/auth/status") {
-        val ok = auth.isValidSession(call.request.cookies[AuthService.SESSION_COOKIE]) || auth.isValidBasic(call.request.header("Authorization"))
+        val ok = auth.isValidSession(call.request.cookies[AuthService.SESSION_COOKIE]) ||
+            auth.isValidBasic(call.request.header("Authorization"))
         call.respond(status(ok))
     }
     post("/auth/login") {
