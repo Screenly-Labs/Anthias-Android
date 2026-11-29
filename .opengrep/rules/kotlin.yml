@@ -28,6 +28,11 @@ rules:
         patterns:
           - pattern: RequestValidators.$CHECK($X, ...)
           - focus-metavariable: $X
+      # header(...)?.also { if (!RequestValidators.isValidX(it)) throw ... }
+      - pattern: |
+          $E?.also {
+            if (!RequestValidators.$CHECK(it)) throw $ERR
+          }
     pattern-sinks:
       - pattern: File($PATH)
       - pattern: File($DIR, $PATH)
