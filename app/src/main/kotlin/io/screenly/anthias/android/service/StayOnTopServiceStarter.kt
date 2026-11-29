@@ -13,10 +13,10 @@ import android.util.Log
 object StayOnTopServiceStarter {
     enum class Result { Started, AlreadyRunning, NoOverlayPermission, Failed }
 
-    fun ensureRunning(context: Context): Result {
-        if (StayOnTopService.isRunning) return Result.AlreadyRunning
-        if (!Settings.canDrawOverlays(context)) return Result.NoOverlayPermission
-        return try {
+    fun ensureRunning(context: Context): Result = when {
+        StayOnTopService.isRunning -> Result.AlreadyRunning
+        !Settings.canDrawOverlays(context) -> Result.NoOverlayPermission
+        else -> try {
             context.startForegroundService(Intent(context, StayOnTopService::class.java))
             Result.Started
         } catch (e: IllegalStateException) {
