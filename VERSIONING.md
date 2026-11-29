@@ -22,7 +22,23 @@ Examples: `2026.05.0`, `2026.05.1`, `2026.06.0`
 
 ## Releasing
 
-1. Determine the current `YYYY` and `0M`.
-2. Check the last release for that month and increment `SEQ`, or start at `0`.
-3. Update `versionName` and `versionCode` in `app/build.gradle.kts`.
-4. Tag the commit: `git tag v2026.05.0`.
+Releases are cut from git tags. Pushing a `v<versionName>` tag runs the **Release** workflow, which builds the app and creates the GitHub Release.
+
+1. In a PR, bump `versionName` and `versionCode` in `app/build.gradle.kts`. `versionName` is the current `YYYY.0M` plus the next `SEQ` for the month (or `0`), and `versionCode` goes up by 1.
+2. Merge the PR into `master`.
+3. Tag the merge commit on `master` with a signed tag and push it:
+
+   ```sh
+   git checkout master && git pull
+   git tag -s v2026.11.0 -m "v2026.11.0"
+   git push origin v2026.11.0
+   ```
+
+4. Let the workflow create the release. It:
+   - checks that the tag without its `v` equals `versionName` and that the tagged commit is on `master`, and stops if either is wrong;
+   - builds the signed APK and AAB;
+   - creates the GitHub Release for the tag, with generated release notes and both files attached.
+
+Never create the GitHub Release by hand: the workflow creates it, and fails if one already exists for the tag.
+
+If the version check fails, delete the tag (`git push --delete origin v<versionName>`, then `git tag -d v<versionName>`), fix `versionName` or the tag, and push again.
