@@ -8,12 +8,21 @@ package io.screenly.anthias.android.service
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 
 object StayOnTopServiceStarter {
-    fun ensureRunning(context: Context) {
-        if (!StayOnTopService.isRunning && Settings.canDrawOverlays(context)) {
-            val intent = Intent(context, StayOnTopService::class.java)
-            context.startForegroundService(intent)
+    enum class Result { Started, AlreadyRunning, NoOverlayPermission, Failed }
+
+    fun ensureRunning(context: Context): Result {
+        if (StayOnTopService.isRunning) return Result.AlreadyRunning
+        if (!Settings.canDrawOverlays(context)) return Result.NoOverlayPermission
+        return try {
+            context.startForegroundService(Intent(context, StayOnTopService::class.java))
+            Result.Started
+        } catch (e: IllegalStateException) {
+            // Android 12+ refuses foreground services started from the background in some states
+            Log.w("StayOnTopServiceStarter", "Could not start StayOnTopService", e)
+            Result.Failed
         }
     }
 

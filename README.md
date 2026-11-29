@@ -30,6 +30,48 @@ A self-contained Android digital signage player. The app runs a full HTTP server
 
 ---
 
+## Keeping the Player on Screen
+
+On a signage box, Anthias has to be what's on screen after a reboot and after someone presses Home. Android offers three ways to do that. Pick the strongest one the box allows:
+
+| Setup | After reboot | On Home | How |
+|---|---|---|---|
+| **Device owner** (best) | Anthias | stays on Anthias (lock-task mode) | adb, on a box with no accounts, below |
+| **Home app** | Anthias | Anthias | choose Anthias as the home app |
+| **"Display over other apps"** | Anthias, about 10 s after its service starts | back to Anthias within 10 s | grant the permission |
+| none of these | the box's own launcher | the box's launcher | — |
+
+The server starts after a reboot either way, so a controller shows the screen as Online even when the player isn't in front. `adb logcat -s BootReceiver` says which of the above applies.
+
+### Device owner
+
+As device owner, Anthias makes itself the persistent home app and runs in lock-task mode, so Home, Recents and other apps can't take over the screen. Android only allows this on a device with no accounts, typically right after a factory reset:
+
+```bash
+adb install anthias.apk
+adb shell dpm set-device-owner io.screenly.anthias.android/io.screenly.anthias.android.receiver.AnthiasDeviceAdminReceiver
+```
+
+To give the box back to its own launcher, factory-reset it. (`adb shell dpm remove-active-admin` only works on builds marked `testOnly`.)
+
+### Home app
+
+Anthias declares itself a home app (`CATEGORY_HOME`). Press Home and pick Anthias with **Always**, or set it under *Settings → Apps → Default apps → Home app*. The wording varies by box, and some TV launchers hide the choice. Over adb:
+
+```bash
+adb shell cmd package set-home-activity io.screenly.anthias.android/.MainActivity
+```
+
+### "Display over other apps"
+
+When Anthias is neither device owner nor the home app, it opens the system's *Display over other apps* screen once, on first launch. With that permission granted, a background service brings the player back to the front within about 10 s whenever something else covers it. Some TV builds have no such screen, and on some boxes the grant is lost at reboot. Grant it over adb instead, and prefer one of the setups above:
+
+```bash
+adb shell appops set io.screenly.anthias.android SYSTEM_ALERT_WINDOW allow
+```
+
+---
+
 ## Building
 
 The frontend is built automatically as part of the Android build. Bun must be installed and available at `~/.bun/bin/bun`.

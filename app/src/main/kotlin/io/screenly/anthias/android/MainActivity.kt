@@ -48,4 +48,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        KioskMode.apply(this)
+    }
 }

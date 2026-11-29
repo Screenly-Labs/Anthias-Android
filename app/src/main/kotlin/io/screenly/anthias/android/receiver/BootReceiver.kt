@@ -9,7 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import io.screenly.anthias.android.service.StayOnTopService
+import io.screenly.anthias.android.KioskMode
 import io.screenly.anthias.android.service.StayOnTopServiceStarter
 
 class BootReceiver : BroadcastReceiver() {
@@ -21,12 +21,25 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_LOCKED_BOOT_COMPLETED,
             Intent.ACTION_USER_PRESENT,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                if (!StayOnTopService.isRunning) {
-                    StayOnTopServiceStarter.ensureRunning(context)
-                    Log.d("BootReceiver", "StayOnTopService started successfully")
-                } else {
-                    Log.d("BootReceiver", "StayOnTopService is already running")
-                }
+                logOutcome(context, StayOnTopServiceStarter.ensureRunning(context))
+            }
+        }
+    }
+
+    private fun logOutcome(context: Context, result: StayOnTopServiceStarter.Result) {
+        val tag = "BootReceiver"
+        when (result) {
+            StayOnTopServiceStarter.Result.Started -> Log.i(tag, "StayOnTopService started")
+            StayOnTopServiceStarter.Result.AlreadyRunning -> Log.d(tag, "StayOnTopService already running")
+            StayOnTopServiceStarter.Result.Failed -> Log.w(tag, "StayOnTopService could not be started")
+            StayOnTopServiceStarter.Result.NoOverlayPermission -> when {
+                KioskMode.isDeviceOwner(context) -> Log.i(tag, "Device owner: lock-task mode keeps the player in front")
+                KioskMode.isHomeApp(context) -> Log.i(tag, "Anthias is the home app; the system starts the player")
+                else -> Log.w(
+                    tag,
+                    "StayOnTopService NOT started: 'Display over other apps' is not granted, and Anthias is " +
+                        "neither the home app nor device owner, so nothing brings the player to the front",
+                )
             }
         }
     }
