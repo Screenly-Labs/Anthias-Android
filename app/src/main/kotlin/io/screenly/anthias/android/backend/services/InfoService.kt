@@ -102,10 +102,10 @@ class InfoService(
 
     /** The warnings a controller shows (`controller/health.py problems`): low disk and low memory. */
     fun warnings(): Set<String> = buildSet {
-        if (StatFs(File(assetDir).path).availableBytes < 1L shl 30) add("low_disk")
+        if (StatFs(File(assetDir).path).availableBytes < LOW_DISK_BYTES) add("low_disk")
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mem = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
-        if (mem.availMem < 64L shl 20) add("low_memory")
+        if (mem.availMem < LOW_MEMORY_BYTES) add("low_memory")
     }
 
     /** Apps can't read /proc/loadavg on most Android versions; null then. */
@@ -142,6 +142,8 @@ class InfoService(
             "UTC" + if (now.offset.totalSeconds == 0) "+00:00" else now.offset.id
 
         private const val BYTES_PER_KIB = 1024.0
+        private const val LOW_DISK_BYTES = 1L shl 30 // 1 GiB
+        private const val LOW_MEMORY_BYTES = 64L shl 20 // 64 MiB
         private const val MINUTES_PER_HOUR = 60.0
         private const val MIB_SHIFT = 20
 

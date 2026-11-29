@@ -24,18 +24,7 @@ import java.time.format.DateTimeParseException
 const val FOREVER_MS = 253_402_300_799_000L
 
 /** "No end date": 9999-12-31T23:59:59Z, in microseconds like the stored dates. */
-const val FOREVER_US = FOREVER_MS * 1000
-
-/**
- * Asset dates are kept in epoch **microseconds**, as Anthias (Django) keeps
- * them. A controller compares the dates a screen returns with its own to
- * the microsecond, so rounding to milliseconds made every publish re-send
- * assets created in the Anthias UI.
- */
-fun Instant.toEpochMicros(): Long = Math.addExact(Math.multiplyExact(epochSecond, 1_000_000L), (nano / 1000).toLong())
-
-fun instantOfMicros(micros: Long): Instant =
-    Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L), Math.floorMod(micros, 1_000_000L) * 1000)
+const val FOREVER_US = FOREVER_MS * MICROS_PER_MILLI
 
 /** Same caps as Anthias (`app/models.py`). */
 const val DURATION_S_MAX = 365L * 24 * 60 * 60
@@ -45,8 +34,6 @@ const val MAX_ASSET_HEADERS = 20
 /** ISO weekdays, 1 (Monday) to 7 (Sunday), as Anthias stores them in `play_days`. */
 val ISO_DAYS: IntRange = DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value
 val ALL_DAYS: List<Int> = ISO_DAYS.toList()
-
-const val MILLIS_PER_SECOND = 1000L
 
 private val TIME_OF_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 

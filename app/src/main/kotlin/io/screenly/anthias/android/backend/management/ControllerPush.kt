@@ -1,6 +1,7 @@
 package io.screenly.anthias.android.backend.management
 
 import android.util.Log
+import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -70,7 +71,8 @@ class ControllerPush(
                 delayS = RETRY_MIN_S
                 fastUntil = System.currentTimeMillis() + FAST_RETRY_WINDOW_MS
             }
-            delay((delayS * Random.nextDouble(0.8, 1.2) * 1000).toLong())
+            // nosemgrep: opengrep.rules.anthias-insecure-random — retry jitter, not a secret
+            delay((delayS * Random.nextDouble(JITTER_MIN, JITTER_MAX) * MILLIS_PER_SECOND).toLong())
             val cap = if (System.currentTimeMillis() < fastUntil) FAST_RETRY_MAX_S else RETRY_MAX_S
             delayS = minOf(delayS * 2, cap)
         }
@@ -78,11 +80,13 @@ class ControllerPush(
 
     private suspend fun currentCoroutineContextActive() = kotlin.coroutines.coroutineContext.isActive
 
+    /** What the heartbeat has sent so far on one connection. */
+    private class SentState(var flags: Set<String>, var at: Long, var renewal: Boolean = false)
+
     /** One connection; true if it opened. */
     private suspend fun session(): Boolean {
-        val cert = service.clientCertificate() ?: return false
-        val uri = URI(service.controllerUrl)
-        val url = "wss://${uri.rawAuthority}$PATH"
+        val cert = service.clientCertificate ?: return false
+        val url = "wss://${URI(service.controllerUrl).rawAuthority}$PATH"
         val client = PinnedTls.okHttp(service.controllerFingerprint, NodeIdentity.privateKey, { arrayOf(cert) }) {
             pingInterval(PING_INTERVAL_S, TimeUnit.SECONDS)
             readTimeout(0, TimeUnit.SECONDS)
@@ -91,81 +95,28 @@ class ControllerPush(
         val events = Channel<Event>(Channel.UNLIMITED)
         val ws = client.newWebSocket(
             Request.Builder().url(url).header("User-Agent", "Anthias screen push").build(),
-            object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) { events.trySend(Event.Open(response)) }
-                override fun onMessage(webSocket: WebSocket, text: String) { events.trySend(Event.Message(text)) }
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    webSocket.close(1000, null)
-                    events.trySend(Event.Closed("closed by the controller ($code $reason)"))
-                }
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    events.trySend(Event.Closed("closed ($code)"))
-                }
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    events.trySend(Event.Closed(t.message ?: t.javaClass.simpleName))
-                }
-            },
+            listener(events),
         )
         try {
-            val first = withTimeoutOrNull(OPEN_TIMEOUT_S * 1000 + 5_000) { events.receive() }
-            if (first !is Event.Open) {
-                Log.i(
-                    TAG,
-                    "Could not open the status connection to $url: ${(first as? Event.Closed)?.reason ?: "timed out"}"
-                )
-                return false
-            }
-            (first.response.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)?.let(
-                service::learnControllerPin
-            )
-            Log.i(TAG, "Pushing status to the controller at $url")
-
+            if (!awaitOpen(events, url)) return false
             ws.send(message("hello", health()))
-            var sentFlags = warnings()
-            var sentAt = System.currentTimeMillis()
-            var renewalSent = false
+            val sent = SentState(warnings(), System.currentTimeMillis())
             var nextBeat = System.currentTimeMillis() + HEARTBEAT_MS
-
             while (true) {
                 val wait = (nextBeat - System.currentTimeMillis()).coerceAtLeast(0)
-                when (val event = withTimeoutOrNull(wait) { events.receive() }) {
-                    is Event.Closed -> {
-                        Log.i(TAG, "Status connection ended: ${event.reason}")
-                        return true
-                    }
-                    is Event.Message -> if (handle(event.text) == "certificate") {
-                        // Reconnect with the new certificate; that retires the old one on the controller.
-                        ws.close(1000, null)
-                        return true
-                    }
-                    is Event.Open -> Unit
+                val keepOpen = when (val event = withTimeoutOrNull(wait) { events.receive() }) {
+                    is Event.Closed -> false.also { Log.i(TAG, "Status connection ended: ${event.reason}") }
+                    // Reconnect with a renewed certificate; that retires the old one on the controller.
+                    is Event.Message -> handle(event.text) != "certificate"
+                    is Event.Open -> true
                     null -> {
                         nextBeat = System.currentTimeMillis() + HEARTBEAT_MS
-                        if (!service.isManaged || service.clientCertificate()?.let(Pki::fingerprint) != Pki.fingerprint(cert)) {
-                            ws.close(1000, null)
-                            return true
-                        }
-                        if (!renewalSent && Pki.needsRenewal(cert)) {
-                            val (key, node) = NodeIdentity.ensure()
-                            ws.send(
-                                JsonObject(
-                                    mapOf(
-                                        "type" to JsonPrimitive("renew"),
-                                        "csr" to JsonPrimitive(Pki.makeCsr(key, node.publicKey, Pki.fingerprint(node), Pki.ROLE_SCREEN)),
-                                    )
-                                ).toString()
-                            )
-                            renewalSent = true
-                        }
-                        val flags = warnings()
-                        if (flags != sentFlags || System.currentTimeMillis() - sentAt >= HEALTH_PUSH_MAX_MS) {
-                            ws.send(message("health", health()))
-                            sentFlags = flags
-                            sentAt = System.currentTimeMillis()
-                        } else {
-                            ws.send("""{"type":"heartbeat"}""")
-                        }
+                        heartbeat(ws, cert, sent)
                     }
+                }
+                if (!keepOpen) {
+                    ws.close(NORMAL_CLOSURE, null)
+                    return true
                 }
             }
         } finally {
@@ -173,6 +124,69 @@ class ControllerPush(
             events.close()
             client.dispatcher.executorService.shutdown()
         }
+    }
+
+    private fun listener(events: Channel<Event>) = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            events.trySend(Event.Open(response))
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            events.trySend(Event.Message(text))
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(NORMAL_CLOSURE, null)
+            events.trySend(Event.Closed("closed by the controller ($code $reason)"))
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            events.trySend(Event.Closed("closed ($code)"))
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            events.trySend(Event.Closed(t.message ?: t.javaClass.simpleName))
+        }
+    }
+
+    /** Waits for the connection to open and learns the controller's certificate from it. */
+    private suspend fun awaitOpen(events: Channel<Event>, url: String): Boolean {
+        val first = withTimeoutOrNull(OPEN_TIMEOUT_S * MILLIS_PER_SECOND + OPEN_GRACE_MS) { events.receive() }
+        if (first !is Event.Open) {
+            val reason = (first as? Event.Closed)?.reason ?: "timed out"
+            Log.i(TAG, "Could not open the status connection to $url: $reason")
+            return false
+        }
+        (first.response.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)?.let(
+            service::learnControllerPin
+        )
+        Log.i(TAG, "Pushing status to the controller at $url")
+        return true
+    }
+
+    /**
+     * Sends health when the warnings changed or it's been a while, a heartbeat otherwise, and a
+     * renewal request once the certificate is due. False when this connection should end: the
+     * screen left management or its certificate changed.
+     */
+    private fun heartbeat(ws: WebSocket, cert: X509Certificate, sent: SentState): Boolean {
+        val current = service.clientCertificate?.let(Pki::fingerprint)
+        if (!service.isManaged || current != Pki.fingerprint(cert)) return false
+        if (!sent.renewal && Pki.needsRenewal(cert)) {
+            val (key, node) = NodeIdentity.ensure()
+            val csr = Pki.makeCsr(key, node.publicKey, Pki.fingerprint(node), Pki.ROLE_SCREEN)
+            ws.send(JsonObject(mapOf("type" to JsonPrimitive("renew"), "csr" to JsonPrimitive(csr))).toString())
+            sent.renewal = true
+        }
+        val flags = warnings()
+        if (flags != sent.flags || System.currentTimeMillis() - sent.at >= HEALTH_PUSH_MAX_MS) {
+            ws.send(message("health", health()))
+            sent.flags = flags
+            sent.at = System.currentTimeMillis()
+        } else {
+            ws.send("""{"type":"heartbeat"}""")
+        }
+        return true
     }
 
     private fun message(type: String, health: Map<String, JsonElement>) =
@@ -183,12 +197,12 @@ class ControllerPush(
         val type = (message["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val text = { key: String -> (message[key] as? JsonPrimitive)?.contentOrNull }
         when (type) {
-            "crl" -> text(
-                "crl"
-            )?.let { if (service.storeCrl(it)) Log.i(TAG, "Stored a new revocation list from the controller") }
+            "crl" -> text("crl")?.let {
+                if (service.storeCrl(it)) Log.i(TAG, "Stored a new revocation list from the controller")
+            }
             "certificate" -> {
-                val pem = text("certificate") ?: return ""
-                if (!service.storeClientCert(pem)) return ""
+                // Only a certificate that was stored ends the connection (the caller reconnects with it).
+                if (text("certificate")?.let(service::storeClientCert) != true) return ""
                 Log.i(TAG, "Stored a renewed client certificate")
             }
         }
@@ -206,5 +220,9 @@ class ControllerPush(
         private const val FAST_RETRY_WINDOW_MS = 10 * 60_000L
         private const val OPEN_TIMEOUT_S = 20L
         private const val PING_INTERVAL_S = 30L
+        private const val OPEN_GRACE_MS = 5_000L
+        private const val NORMAL_CLOSURE = 1000 // WebSocket close code
+        private const val JITTER_MIN = 0.8
+        private const val JITTER_MAX = 1.2
     }
 }

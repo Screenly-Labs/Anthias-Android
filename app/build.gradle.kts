@@ -59,6 +59,7 @@ android {
         // Existing findings live in the baseline; anything new, warnings included, fails the build.
         // To accept the current state again: delete lint-baseline.xml and run ./gradlew lint.
         baseline = file("lint-baseline.xml")
+        lintConfig = file("lint.xml")
         warningsAsErrors = true
         abortOnError = true
         sarifReport = true

@@ -3,6 +3,7 @@ package io.screenly.anthias.android.backend.management
 import android.util.Log
 import io.ktor.http.HttpStatusCode
 import io.screenly.anthias.android.backend.validation.ApiError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -15,6 +16,8 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.HttpURLConnection.HTTP_ACCEPTED
+import java.net.HttpURLConnection.HTTP_FORBIDDEN
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -81,33 +84,34 @@ class ManagementService(
 
     // ---- joining ----
 
-    fun parseJoinInfo(raw: String): JoinInfo {
+    @Suppress("ThrowsCount") // one throw per thing wrong with the join information, each with its own message
+    private fun parseJoinInfo(raw: String): JoinInfo {
         val text = raw.filterNot { it.isWhitespace() }
         if (!text.startsWith(JOIN_PREFIX)) {
             throw bad(
-                "That is not Anthias join information. Copy it from the controller's Screens page; it starts with \"$JOIN_PREFIX\"."
+                "That is not Anthias join information. Copy it from the controller's Screens page; " +
+                    "it starts with \"$JOIN_PREFIX\".",
             )
         }
         val data = try {
-            val body = text.removePrefix(JOIN_PREFIX)
-            val padded = body + "=".repeat((4 - body.length % 4) % 4)
-            Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(padded))).jsonObject
-        } catch (_: Exception) {
-            throw bad("The join information is incomplete or damaged. Copy it again from the controller.")
+            // The URL-safe decoder accepts the snippet without its padding.
+            Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(text.removePrefix(JOIN_PREFIX)))).jsonObject
+        } catch (e: IllegalArgumentException) {
+            // Bad base64 or bad JSON (SerializationException is an IllegalArgumentException)
+            throw bad(
+                "The join information is incomplete or damaged. Copy it again from the controller."
+            ).also { it.initCause(e) }
         }
         if ((data["v"] as? JsonPrimitive)?.contentOrNull != "1") {
-            throw bad(
-                "This join information is from a different Anthias version."
-            )
+            throw bad("This join information is from a different Anthias version.")
         }
         val url = data.str("url").trim().trimEnd('/')
         val uri = runCatching { URI(url) }.getOrNull()
         if (uri?.scheme != "https" || uri.host.isNullOrBlank()) throw bad("The join information has no https address.")
-        val fp = Pki.normalizeFingerprint(data.str("fp")) ?: throw bad("The join information has no valid certificate fingerprint.")
+        val fp = Pki.normalizeFingerprint(data.str("fp"))
+            ?: throw bad("The join information has no valid certificate fingerprint.")
         val secret = data.str("secret").ifEmpty { throw bad("The join information has no secret.") }
-        val name = data.str(
-            "name"
-        ).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { uri.host }
+        val name = collapseSpaces(data.str("name")).ifEmpty { uri.host }
         return JoinInfo(url, fp, secret, name.take(MAX_NAME_LEN))
     }
 
@@ -117,7 +121,7 @@ class ManagementService(
         }
         val info = parseJoinInfo(snippet)
         val host = screenHost.trim().takeIf { it.isNotEmpty() }?.also {
-            if (it.length > 253 || it.any(Char::isWhitespace) || '/' in it) {
+            if (it.length > MAX_HOST_LEN || it.any(Char::isWhitespace) || '/' in it) {
                 throw bad("Enter this screen's address as an IP address or DNS name.")
             }
         }
@@ -125,8 +129,7 @@ class ManagementService(
 
         val (key, cert) = NodeIdentity.ensure()
         val ownFp = Pki.fingerprint(cert)
-        val csr = Pki.makeCsr(key, cert.publicKey, ownFp, Pki.ROLE_SCREEN)
-        val token = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val token = ByteArray(TOKEN_BYTES).also { SecureRandom().nextBytes(it) }
             .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
         // The controller calls back on 8443 with this token before it answers, so both must be ready first.
@@ -136,62 +139,75 @@ class ManagementService(
 
         val payload = buildJsonObject {
             put("secret", info.secret)
-            put("screen_name", deviceName().ifBlank { "Anthias ${ownFp.take(8)}" })
+            put("screen_name", deviceName().ifBlank { "Anthias ${ownFp.take(SHORT_FINGERPRINT_LEN)}" })
             put("screen_fp", ownFp)
             put("screen_port", M2M_PORT)
             put("token", token)
             put("screen_cert", Pki.certPem(cert))
-            put("csr", csr)
+            put("csr", Pki.makeCsr(key, cert.publicKey, ownFp, Pki.ROLE_SCREEN))
             if (host != null) put("screen_host", host)
         }
+        recordPending(info, sendJoin(info, payload), ownFp)
+        status()
+    }
 
-        val confirmed: JsonObject = try {
-            val client = PinnedTls.okHttp(info.fingerprint) {
-                readTimeout(60, TimeUnit.SECONDS)
-                callTimeout(75, TimeUnit.SECONDS)
-            }
-            val request = Request.Builder()
-                .url(info.url + JOIN_PATH)
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (response.code != 202) throw bad(joinFailureReason(response.code, body))
-                runCatching { Json.parseToJsonElement(body).jsonObject }.getOrDefault(JsonObject(emptyMap()))
-            }
-        } catch (e: ApiError) {
-            abortJoin()
-            throw e
-        } catch (e: SSLException) {
-            Log.w(TAG, "Join ${info.url}: TLS/pin failure", e)
-            abortJoin()
-            throw bad(
-                "The controller's certificate does not match the join information, so this screen did not connect. Check the address, or copy the join information again."
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Join ${info.url}: connection failed", e)
-            abortJoin()
-            throw bad("Could not reach the controller at ${info.url}.")
+    /** Posts the join request to the controller, over TLS pinned to the join information's fingerprint. */
+    private fun sendJoin(info: JoinInfo, payload: JsonObject): JsonObject = try {
+        val client = PinnedTls.okHttp(info.fingerprint) {
+            readTimeout(JOIN_READ_TIMEOUT_S, TimeUnit.SECONDS)
+            callTimeout(JOIN_CALL_TIMEOUT_S, TimeUnit.SECONDS)
         }
+        val request = Request.Builder()
+            .url(info.url + JOIN_PATH)
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (response.code != HTTP_ACCEPTED) throw bad(joinFailureReason(response.code, body))
+            runCatching { Json.parseToJsonElement(body).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+        }
+    } catch (e: ApiError) {
+        abortJoin()
+        throw e
+    } catch (e: SSLException) {
+        Log.w(TAG, "Join ${info.url}: TLS/pin failure", e)
+        abortJoin()
+        throw bad(
+            "The controller's certificate does not match the join information, so this screen did not connect. " +
+                "Check the address, or copy the join information again.",
+        )
+    } catch (e: CancellationException) {
+        abortJoin()
+        throw e
+    } catch (
+        @Suppress("TooGenericExceptionCaught") // any other failure means the controller couldn't be reached
+        e: Exception,
+    ) {
+        Log.w(TAG, "Join ${info.url}: connection failed", e)
+        abortJoin()
+        throw bad("Could not reach the controller at ${info.url}.").also { it.initCause(e) }
+    }
 
+    /** Stores what the controller answered and waits for its approval. */
+    private fun recordPending(info: JoinInfo, confirmed: JsonObject, ownFp: String) {
         val code = Pki.checkCode(info.secret, info.fingerprint, ownFp)
         if (confirmed.str("check_code").let { it.isNotEmpty() && it != code }) {
             Log.w(TAG, "Join ${info.url}: the controller shows a different check code")
         }
-        store.controllerName = confirmed.str("controller_name").split(Regex("\\s+")).filter { it.isNotEmpty() }
-            .joinToString(" ").ifEmpty { info.name }.take(MAX_NAME_LEN)
+        store.controllerName = collapseSpaces(confirmed.str("controller_name")).ifEmpty { info.name }.take(MAX_NAME_LEN)
         store.controllerUrl = info.url
         store.controllerFingerprint = info.fingerprint
         store.controllerSpki = controllerPin(confirmed.str("controller_certificate"), info.fingerprint)
-        store.requestId = confirmed.str("request_id").take(64)
+        store.requestId = confirmed.str("request_id").take(MAX_REQUEST_ID_LEN)
         store.checkCode = code
         store.requestedAt = System.currentTimeMillis()
         store.state = ManagementStore.State.PENDING
         joinInProgress = false
         Log.i(TAG, "Asked to join controller ${store.controllerName} at ${info.url}; waiting for approval")
         onChange(state)
-        status()
     }
+
+    private fun collapseSpaces(text: String) = text.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
     private fun abortJoin() {
         joinInProgress = false
@@ -202,7 +218,8 @@ class ManagementService(
     private fun joinFailureReason(code: Int, body: String): String {
         val detail = runCatching { Json.parseToJsonElement(body).jsonObject.str("detail") }.getOrDefault("")
         return when {
-            code == 403 -> "The controller rejected the join information. It may have been regenerated; copy it again."
+            code == HTTP_FORBIDDEN ->
+                "The controller rejected the join information. It may have been regenerated; copy it again."
             detail.isNotEmpty() -> "The controller refused to add this screen: $detail"
             else -> "The controller refused to add this screen (HTTP $code)."
         }
@@ -236,6 +253,7 @@ class ManagementService(
 
     /** `POST /pairing/certificate`: the approval, or later a REST renewal. */
     @Synchronized
+    @Suppress("ThrowsCount") // one throw per reason to refuse an approval, each with its own message
     fun installApproval(body: JsonObject) {
         val s = state
         if (s == ManagementStore.State.NONE) {
@@ -255,7 +273,7 @@ class ManagementService(
             Pki.checkCrl(crl, ca)
             if (crl.isRevoked(cert)) throw bad("The certificate delivered is already revoked.")
         } catch (e: Pki.PkiException) {
-            throw bad("The approval was not valid: ${e.message}")
+            throw bad("The approval was not valid: ${e.message}").also { it.initCause(e) }
         }
 
         if (store.controllerSpki.isEmpty()) {
@@ -263,12 +281,13 @@ class ManagementService(
         }
         if (store.controllerSpki.isEmpty()) {
             throw bad(
-                "The approval did not include the controller's pinned certificate. Update the controller to the same Anthias version as this screen."
+                "The approval did not include the controller's pinned certificate. " +
+                    "Update the controller to the same Anthias version as this screen.",
             )
         }
 
         if (s == ManagementStore.State.APPROVED) {
-            val installed = controllerCa()
+            val installed = controllerCa
             if (installed == null || Pki.fingerprint(installed) != Pki.fingerprint(ca)) {
                 throw bad("The renewed certificate is from a different CA than the one this screen was approved with.")
             }
@@ -281,8 +300,8 @@ class ManagementService(
         store.writeAtomically(store.caFile, Pki.certPem(ca))
         store.writeAtomically(store.clientCertFile, Pki.certPem(cert))
         store.writeAtomically(store.crlFile, crlPem)
-        body.str("controller_name").split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-            .take(MAX_NAME_LEN).takeIf { it.isNotEmpty() }?.let { store.controllerName = it }
+        collapseSpaces(body.str("controller_name")).take(MAX_NAME_LEN).takeIf { it.isNotEmpty() }
+            ?.let { store.controllerName = it }
         store.state = ManagementStore.State.APPROVED
         Log.i(TAG, "Approved by controller ${store.controllerName}")
         onChange(state)
@@ -301,30 +320,28 @@ class ManagementService(
      * `m2m_caller_allowed`: once approved, only a controller certificate from
      * the controller's CA, not revoked, and for the controller's pinned key.
      */
+    @Suppress("ThrowsCount") // one throw per reason to refuse the controller, each with its own message
     fun checkControllerCertificate(cert: X509Certificate) {
         if (state != ManagementStore.State.APPROVED) return
-        val ca = controllerCa() ?: throw Pki.PkiException("This screen has no certificate for its controller.")
+        val ca = controllerCa ?: throw Pki.PkiException("This screen has no certificate for its controller.")
         Pki.checkClientCert(cert, ca, Pki.ROLE_CONTROLLER)
         val crl = runCatching { Pki.loadCrl(store.crlFile.readText()) }.getOrNull()
             ?: throw Pki.PkiException("This screen has no revocation list from its controller.")
         if (crl.isRevoked(cert)) throw Pki.PkiException("That controller certificate has been revoked.")
         if (store.controllerSpki.isEmpty()) {
             throw Pki.PkiException(
-                "This screen has not pinned its controller's key yet. It does so the next time it connects to the controller."
+                "This screen has not pinned its controller's key yet. " +
+                    "It does so the next time it connects to the controller.",
             )
         }
-        if (!Pki.spkiMatches(
-                cert,
-                store.controllerSpki
-            )
-        ) {
+        if (!Pki.spkiMatches(cert, store.controllerSpki)) {
             throw Pki.PkiException("That certificate is not for this screen's controller.")
         }
     }
 
-    fun controllerCa(): X509Certificate? = runCatching { Pki.loadCert(store.caFile.readText()) }.getOrNull()
+    val controllerCa: X509Certificate? get() = runCatching { Pki.loadCert(store.caFile.readText()) }.getOrNull()
 
-    fun clientCertificate(): X509Certificate? = runCatching {
+    val clientCertificate: X509Certificate? get() = runCatching {
         Pki.loadCert(
             store.clientCertFile.readText()
         )
@@ -332,8 +349,9 @@ class ManagementService(
 
     /** A newer revocation list from the controller, if it is signed by its CA. */
     @Synchronized
+    @Suppress("ReturnCount") // each reason to ignore a revocation list returns false
     fun storeCrl(pem: String): Boolean {
-        val ca = controllerCa() ?: return false
+        val ca = controllerCa ?: return false
         val crl = try {
             Pki.loadCrl(pem).also { Pki.checkCrl(it, ca) }
         } catch (e: Pki.PkiException) {
@@ -349,7 +367,7 @@ class ManagementService(
     /** A renewed client certificate, if it is for this device's key and from the controller's CA. */
     @Synchronized
     fun storeClientCert(pem: String): Boolean {
-        val ca = controllerCa() ?: return false
+        val ca = controllerCa ?: return false
         return try {
             val cert = Pki.loadCert(pem)
             Pki.checkClientCert(cert, ca, Pki.ROLE_SCREEN, NodeIdentity.certificate.publicKey)
@@ -375,5 +393,11 @@ class ManagementService(
         const val JOIN_PATH = "/api/v2/controller/join"
         const val MAX_NAME_LEN = 80
         const val PENDING_TTL_MS = 25L * 3600 * 1000
+        private const val MAX_HOST_LEN = 253 // a DNS name
+        private const val MAX_REQUEST_ID_LEN = 64
+        private const val TOKEN_BYTES = 32
+        private const val SHORT_FINGERPRINT_LEN = 8
+        private const val JOIN_READ_TIMEOUT_S = 60L
+        private const val JOIN_CALL_TIMEOUT_S = 75L
     }
 }

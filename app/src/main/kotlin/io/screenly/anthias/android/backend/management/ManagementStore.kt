@@ -2,6 +2,7 @@ package io.screenly.anthias.android.backend.management
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.File
 
 /**
@@ -22,7 +23,7 @@ class ManagementStore(context: Context) {
 
     var state: State
         get() = runCatching { State.valueOf(prefs.getString("state", null) ?: "NONE") }.getOrDefault(State.NONE)
-        set(value) = prefs.edit().putString("state", value.name).apply()
+        set(value) = prefs.edit { putString("state", value.name) }
 
     var controllerName by prefString("controller_name")
     var controllerUrl by prefString("controller_url")
@@ -37,10 +38,10 @@ class ManagementStore(context: Context) {
     var requestId by prefString("request_id")
     var requestedAt: Long
         get() = prefs.getLong("requested_at", 0)
-        set(value) = prefs.edit().putLong("requested_at", value).apply()
+        set(value) = prefs.edit { putLong("requested_at", value) }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         listOf(caFile, clientCertFile, crlFile).forEach { it.delete() }
     }
 
@@ -56,7 +57,7 @@ class ManagementStore(context: Context) {
     private fun prefString(key: String) = object : kotlin.properties.ReadWriteProperty<Any?, String> {
         override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = prefs.getString(key, "") ?: ""
         override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: String) {
-            prefs.edit().putString(key, value).apply()
+            prefs.edit { putString(key, value) }
         }
     }
 }

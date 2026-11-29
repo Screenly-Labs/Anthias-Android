@@ -1,11 +1,16 @@
 package io.screenly.anthias.android.backend.management
 
+import android.annotation.SuppressLint
 import android.util.Log
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.HttpURLConnection.HTTP_BAD_REQUEST
+import java.net.HttpURLConnection.HTTP_ENTITY_TOO_LARGE
+import java.net.HttpURLConnection.HTTP_LENGTH_REQUIRED
+import java.net.HttpURLConnection.HTTP_NOT_FOUND
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketException
@@ -38,7 +43,7 @@ class M2MServer(
     private val service: ManagementService,
     private val backendPort: Int,
 ) {
-    val listenerSecret: String = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    val listenerSecret: String = ByteArray(SECRET_BYTES).also { SecureRandom().nextBytes(it) }
         .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
     private var serverSocket: SSLServerSocket? = null
@@ -53,7 +58,7 @@ class M2MServer(
         }
         val socket = (context.serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
             reuseAddress = true
-            bind(InetSocketAddress(ManagementService.M2M_PORT), 50)
+            bind(InetSocketAddress(ManagementService.M2M_PORT), ACCEPT_BACKLOG)
             enabledProtocols = supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
         }
         serverSocket = socket
@@ -75,19 +80,24 @@ class M2MServer(
             val client = try {
                 server.accept() as SSLSocket
             } catch (_: SocketException) {
-                break
+                return // closed
             } catch (e: IOException) {
                 Log.w(TAG, "Accept failed", e)
-                continue
+                null
             }
-            // Before approval the token is the gate and a client certificate is optional
-            // (Caddy's "request"); once approved one is required ("require_and_verify").
-            if (service.isManaged) client.needClientAuth = true else client.wantClientAuth = true
-            pool.execute { handle(client) }
+            if (client != null) {
+                // Before approval the token is the gate and a client certificate is optional
+                // (Caddy's "request"); once approved one is required ("require_and_verify").
+                if (service.isManaged) client.needClientAuth = true else client.wantClientAuth = true
+                pool.execute { handle(client) }
+            }
         }
     }
 
     /** Checks the controller's client certificate during the handshake, once approved. */
+    @SuppressLint(
+        "CustomX509TrustManager"
+    ) // only the controller's CA, unrevoked, for its pinned key (checkControllerCertificate)
     private inner class ControllerTrustManager : X509TrustManager {
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
             if (!service.isManaged) return
@@ -96,7 +106,7 @@ class M2MServer(
                 service.checkControllerCertificate(leaf)
             } catch (e: Pki.PkiException) {
                 Log.w(TAG, "Refused a management connection: ${e.message}")
-                throw CertificateException(e.message)
+                throw CertificateException(e.message, e)
             }
         }
 
@@ -104,7 +114,7 @@ class M2MServer(
             throw CertificateException("Not a client")
 
         override fun getAcceptedIssuers(): Array<X509Certificate> =
-            if (service.isManaged) listOfNotNull(service.controllerCa()).toTypedArray() else emptyArray()
+            if (service.isManaged) listOfNotNull(service.controllerCa).toTypedArray() else emptyArray()
     }
 
     private fun handle(client: SSLSocket) {
@@ -115,44 +125,12 @@ class M2MServer(
                 val peer = runCatching { client.session.peerCertificates.firstOrNull() as? X509Certificate }.getOrNull()
                 val input = BufferedInputStream(client.inputStream)
                 val output = client.outputStream
-
-                val head = readHead(input) ?: return
-                val lines = head.split("\r\n")
-                val requestLine = lines.first()
-                val parts = requestLine.split(' ')
-                if (parts.size != 3 || !parts[2].startsWith("HTTP/1.")) return respond(output, 400, "Bad request")
-                val path = parts[1]
-                if (!path.startsWith("/api/v2/")) return respond(output, 404, "Not found")
-
-                val headers = lines.drop(1).filter { it.isNotEmpty() }.mapNotNull { line ->
-                    val i = line.indexOf(':')
-                    if (i <= 0) null else line.substring(0, i).trim() to line.substring(i + 1).trim()
-                }
-                if (headers.any { it.first.equals("Transfer-Encoding", true) }) {
-                    return respond(output, 411, "Send a Content-Length")
-                }
-                val length = headers.firstOrNull { it.first.equals("Content-Length", true) }?.second?.toLongOrNull() ?: 0
-                if (length < 0 || length > MAX_BODY_BYTES) return respond(output, 413, "Request too large")
-
-                Socket("127.0.0.1", backendPort).use { backend ->
-                    backend.soTimeout = BACKEND_TIMEOUT_MS
-                    val forwarded = StringBuilder().append(requestLine).append("\r\n")
-                    for ((name, value) in headers) {
-                        if (name.lowercase() in DROPPED_HEADERS) continue
-                        forwarded.append(name).append(": ").append(value).append("\r\n")
-                    }
-                    forwarded.append("$LISTENER_HEADER: $listenerSecret\r\n")
-                    forwarded.append(
-                        "$CLIENT_CERT_HEADER: ${peer?.let { Base64.getEncoder().encodeToString(it.encoded) } ?: ""}\r\n"
-                    )
-                    forwarded.append("Connection: close\r\n\r\n")
-                    val toBackend = backend.getOutputStream()
-                    toBackend.write(forwarded.toString().toByteArray(Charsets.ISO_8859_1))
-                    client.soTimeout = BODY_TIMEOUT_MS
-                    copyExactly(input, toBackend, length)
-                    toBackend.flush()
-                    backend.getInputStream().copyTo(output, 64 * 1024)
-                    output.flush()
+                val request = readHead(input)?.let(::parseRequest) ?: return
+                val rejection = request.rejection
+                if (rejection != null) {
+                    respond(output, rejection.first, rejection.second)
+                } else {
+                    proxy(request, peer, client, input, output)
                 }
             } catch (e: IOException) {
                 Log.d(TAG, "Management connection ended: ${e.message}")
@@ -160,27 +138,92 @@ class M2MServer(
         }
     }
 
+    /** A request line and its headers; [rejection] is the status and message to answer instead of proxying. */
+    private class Request(val requestLine: String, val headers: List<Pair<String, String>>) {
+        val length: Long = headers.firstOrNull { it.first.equals("Content-Length", true) }?.second?.toLongOrNull() ?: 0
+
+        val rejection: Pair<Int, String>? get() {
+            val parts = requestLine.split(' ')
+            return when {
+                parts.size != REQUEST_LINE_PARTS || !parts[2].startsWith("HTTP/1.") -> HTTP_BAD_REQUEST to "Bad request"
+                !parts[1].startsWith("/api/v2/") -> HTTP_NOT_FOUND to "Not found"
+                headers.any {
+                    it.first.equals(
+                        "Transfer-Encoding",
+                        true
+                    )
+                } -> HTTP_LENGTH_REQUIRED to "Send a Content-Length"
+                length < 0 || length > MAX_BODY_BYTES -> HTTP_ENTITY_TOO_LARGE to "Request too large"
+                else -> null
+            }
+        }
+    }
+
+    private fun parseRequest(head: String): Request {
+        val lines = head.split("\r\n")
+        val headers = lines.drop(1).filter { it.isNotEmpty() }.mapNotNull { line ->
+            val i = line.indexOf(':')
+            if (i <= 0) null else line.substring(0, i).trim() to line.substring(i + 1).trim()
+        }
+        return Request(lines.first(), headers)
+    }
+
+    /** Forwards the request to the HTTP server on [backendPort], with the listener and client-certificate headers. */
+    private fun proxy(
+        request: Request,
+        peer: X509Certificate?,
+        client: SSLSocket,
+        input: InputStream,
+        output: OutputStream
+    ) {
+        // nosemgrep: kotlin.lang.security.unencrypted-socket — loopback to this app's own HTTP server; TLS ends here, on 8443
+        Socket("127.0.0.1", backendPort).use { backend ->
+            backend.soTimeout = BACKEND_TIMEOUT_MS
+            val forwarded = StringBuilder().append(request.requestLine).append("\r\n")
+            for ((name, value) in request.headers.filter { it.first.lowercase() !in DROPPED_HEADERS }) {
+                forwarded.append(name).append(": ").append(value).append("\r\n")
+            }
+            forwarded.append("$LISTENER_HEADER: $listenerSecret\r\n")
+            forwarded.append(
+                "$CLIENT_CERT_HEADER: ${peer?.let { Base64.getEncoder().encodeToString(it.encoded) } ?: ""}\r\n"
+            )
+            forwarded.append("Connection: close\r\n\r\n")
+            val toBackend = backend.getOutputStream()
+            toBackend.write(forwarded.toString().toByteArray(Charsets.ISO_8859_1))
+            client.soTimeout = BODY_TIMEOUT_MS
+            copyExactly(input, toBackend, request.length)
+            toBackend.flush()
+            backend.getInputStream().copyTo(output, BUFFER_BYTES)
+            output.flush()
+        }
+    }
+
     /** The request line and headers, up to the blank line; null if the client went away. */
     private fun readHead(input: InputStream): String? {
         val buffer = ByteArrayOutputStream()
-        var match = 0
-        while (buffer.size() < MAX_HEADER_BYTES) {
+        var matched = 0 // how much of HEAD_END the buffer ends with
+        while (matched < HEAD_END.size && buffer.size() < MAX_HEADER_BYTES) {
             val b = input.read()
             if (b < 0) return null
             buffer.write(b)
-            match = when {
-                b == '\r'.code && (match == 0 || match == 2) -> match + 1
-                b == '\n'.code && (match == 1 || match == 3) -> match + 1
+            matched = when (b) {
+                HEAD_END[matched].toInt() -> matched + 1
+                HEAD_END[0].toInt() -> 1
                 else -> 0
             }
-            if (match == 4) return buffer.toString(Charsets.ISO_8859_1.name()).removeSuffix("\r\n\r\n")
         }
-        return null
+        return if (matched == HEAD_END.size) {
+            buffer.toString(
+                Charsets.ISO_8859_1.name()
+            ).removeSuffix("\r\n\r\n")
+        } else {
+            null
+        }
     }
 
     private fun copyExactly(input: InputStream, output: OutputStream, count: Long) {
         var left = count
-        val buffer = ByteArray(64 * 1024)
+        val buffer = ByteArray(BUFFER_BYTES)
         while (left > 0) {
             val n = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
             if (n < 0) throw IOException("The request body ended early")
@@ -213,6 +256,11 @@ class M2MServer(
             "upgrade",
         )
         private const val MAX_HEADER_BYTES = 32 * 1024
+        private const val BUFFER_BYTES = 64 * 1024
+        private const val SECRET_BYTES = 32
+        private const val ACCEPT_BACKLOG = 50
+        private const val REQUEST_LINE_PARTS = 3 // method, target, version
+        private val HEAD_END = "\r\n\r\n".toByteArray(Charsets.ISO_8859_1)
 
         /** Anthias's M2M_MAX_BODY_BYTES; uploads come in 8 MiB pieces. */
         private const val MAX_BODY_BYTES = 16L * 1024 * 1024

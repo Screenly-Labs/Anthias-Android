@@ -24,7 +24,13 @@ import java.util.Date
  * BouncyCastle is used only to build a signing request and to read names
  * and the CRL number, which the platform API doesn't expose.
  */
+@Suppress("TooManyFunctions") // the one place that touches JCA and Bouncy Castle: certificates, CRLs, CSRs and pins
 object Pki {
+    private const val PEM_LINE_LENGTH = 64
+    private const val MAX_COMMON_NAME = 64 // X.520 ub-common-name
+    private const val CHECK_CODE_LENGTH = 12
+    private const val CHECK_CODE_GROUP = 4
+
     const val ORG = "Anthias"
     const val ROLE_CONTROLLER = "anthias-controller"
     const val ROLE_SCREEN = "anthias-screen"
@@ -47,8 +53,8 @@ object Pki {
     /** SHA-256 of the SubjectPublicKeyInfo (DER): Anthias's key pin. */
     fun spkiSha256(key: PublicKey): String = sha256Hex(key.encoded)
 
-    fun spkiMatches(cert: X509Certificate, pin: String): Boolean =
-        pin.isNotBlank() && MessageDigest.isEqual(spkiSha256(cert.publicKey).toByteArray(), pin.trim().lowercase().toByteArray())
+    fun spkiMatches(cert: X509Certificate, pin: String): Boolean = pin.isNotBlank() &&
+        MessageDigest.isEqual(spkiSha256(cert.publicKey).toByteArray(), pin.trim().lowercase().toByteArray())
 
     fun samePublicKey(a: PublicKey, b: PublicKey): Boolean = a.encoded.contentEquals(b.encoded)
 
@@ -57,8 +63,10 @@ object Pki {
 
     // ---- PEM ----
 
-    fun pem(type: String, der: ByteArray): String =
-        "-----BEGIN $type-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der) + "\n-----END $type-----\n"
+    fun pem(type: String, der: ByteArray): String {
+        val body = Base64.getMimeEncoder(PEM_LINE_LENGTH, "\n".toByteArray()).encodeToString(der)
+        return "-----BEGIN $type-----\n$body\n-----END $type-----\n"
+    }
 
     fun certPem(cert: X509Certificate) = pem("CERTIFICATE", cert.encoded)
 
@@ -105,7 +113,7 @@ object Pki {
         val subject = X500NameBuilder(BCStyle.INSTANCE)
             .addRDN(BCStyle.O, ORG)
             .addRDN(BCStyle.OU, role)
-            .addRDN(BCStyle.CN, commonName.take(64))
+            .addRDN(BCStyle.CN, commonName.take(MAX_COMMON_NAME))
             .build()
         val signer = JcaContentSignerBuilder("SHA256withECDSA").build(key)
         val csr = JcaPKCS10CertificationRequestBuilder(subject, publicKey).build(signer)
@@ -129,7 +137,13 @@ object Pki {
         }
     }
 
-    fun checkClientCert(cert: X509Certificate, ca: X509Certificate, role: String, publicKey: PublicKey? = null, at: Date = Date()) {
+    fun checkClientCert(
+        cert: X509Certificate,
+        ca: X509Certificate,
+        role: String,
+        publicKey: PublicKey? = null,
+        at: Date = Date(),
+    ) {
         if (!signedBy(cert, ca)) throw PkiException("The certificate was not issued by this CA.")
         if (roleOf(cert) != role) throw PkiException("The certificate is not a $role certificate.")
         if (at.before(cert.notBefore) || at.after(cert.notAfter)) {
@@ -164,9 +178,10 @@ object Pki {
             "anthias-check-code-v1\u0000".toByteArray() + secret.toByteArray() + byteArrayOf(0) +
                 controllerFp.lowercase().toByteArray() + byteArrayOf(0) + screenFp.lowercase().toByteArray()
         )
-        return base32(digest).take(12).chunked(4).joinToString("-")
+        return base32(digest).take(CHECK_CODE_LENGTH).chunked(CHECK_CODE_GROUP).joinToString("-")
     }
 
+    @Suppress("MagicNumber") // RFC 4648 base32: 8-bit bytes regrouped into 5-bit symbols
     private fun base32(data: ByteArray): String {
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
         val out = StringBuilder()

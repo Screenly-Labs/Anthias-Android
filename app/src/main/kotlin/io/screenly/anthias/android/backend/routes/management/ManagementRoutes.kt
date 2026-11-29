@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
+private const val LEAVE_AFTER_REPLY_MS = 500L
+
 val managementStatusSpec = EndpointSpec(
     path = "/api/v2/management",
     method = "get",
@@ -43,7 +45,8 @@ val managementJoinSpec = EndpointSpec(
     method = "post",
     operation = Operation(
         summary = "Ask to join a controller (Android)",
-        description = "`join_info` is the `anthias-join:` text from the controller's Screens page; `screen_host` is optional, " +
+        description = "`join_info` is the `anthias-join:` text from the controller's Screens page; " +
+            "`screen_host` is optional, " +
             "for when the controller can't reach this screen at the address it connects from.",
         operationId = "joinController",
         tags = listOf("management"),
@@ -128,7 +131,7 @@ fun Route.pairingRoutes(service: ManagementService) {
         call.respond(HttpStatusCode.NoContent)
         // After the reply is out: this closes the port the request came in on.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            delay(500)
+            delay(LEAVE_AFTER_REPLY_MS)
             service.leave("removed by the controller")
         }
     }

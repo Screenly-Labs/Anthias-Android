@@ -35,6 +35,14 @@ object NodeIdentity {
     private const val TAG = "NodeIdentity"
     private const val ALIAS = "anthias-node"
     private const val VALIDITY_MS = 3650L * 24 * 3600 * 1000
+    private const val COMMON_NAME_PREFIX = "Anthias node"
+    private const val NAME_SUFFIX_BYTES = 4
+
+    /** A positive serial under 160 bits, as RFC 5280 allows at most 20 octets. */
+    private const val SERIAL_BITS = 159
+
+    /** Valid from a little before now, for peers whose clock is behind. */
+    private const val CLOCK_SKEW_MS = 5 * 60_000L
 
     private val keyStore: KeyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
 
@@ -42,11 +50,12 @@ object NodeIdentity {
     fun ensure(): Pair<PrivateKey, X509Certificate> {
         val key = keyStore.getKey(ALIAS, null) as? PrivateKey
         val cert = keyStore.getCertificate(ALIAS) as? X509Certificate
-        if (key != null && cert != null && Pki.roleOf(cert).isEmpty() && cert.subjectX500Principal.name.contains("Anthias node")) {
-            return key to cert
-        }
-        return generate()
+        return if (key != null && cert != null && isNodeCertificate(cert)) key to cert else generate()
     }
+
+    /** The self-signed identity made by [generate], not a certificate the controller issued. */
+    private fun isNodeCertificate(cert: X509Certificate) =
+        Pki.roleOf(cert).isEmpty() && cert.subjectX500Principal.name.contains(COMMON_NAME_PREFIX)
 
     val privateKey: PrivateKey get() = ensure().first
     val certificate: X509Certificate get() = ensure().second
@@ -68,15 +77,15 @@ object NodeIdentity {
         )
         val pair = generator.generateKeyPair()
 
-        val commonName = "Anthias node " + ByteArray(4).also {
+        val commonName = COMMON_NAME_PREFIX + " " + ByteArray(NAME_SUFFIX_BYTES).also {
             SecureRandom().nextBytes(it)
         }.joinToString("") { "%02x".format(it) }
         val name = X500Name("CN=$commonName")
         val now = System.currentTimeMillis()
         val builder = JcaX509v3CertificateBuilder(
             name,
-            BigInteger(159, SecureRandom()).add(BigInteger.ONE),
-            Date(now - 5 * 60_000),
+            BigInteger(SERIAL_BITS, SecureRandom()).add(BigInteger.ONE),
+            Date(now - CLOCK_SKEW_MS),
             Date(now + VALIDITY_MS),
             name,
             pair.public,

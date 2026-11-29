@@ -1,5 +1,6 @@
 package io.screenly.anthias.android.backend.management
 
+import android.annotation.SuppressLint
 import okhttp3.OkHttpClient
 import java.net.Socket
 import java.security.Principal
@@ -19,8 +20,10 @@ import javax.net.ssl.X509TrustManager
  * Keystore key presented as the client.
  */
 object PinnedTls {
+    private const val CONNECT_TIMEOUT_S = 10L
 
     /** Accepts exactly one server certificate, by its DER SHA-256. */
+    @SuppressLint("CustomX509TrustManager") // certificate pinning: stricter than the platform's trust store, not looser
     class PinnedTrustManager(private val fingerprint: String) : X509TrustManager {
         override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
             val leaf = chain?.firstOrNull() ?: throw CertificateException("No certificate")
@@ -81,7 +84,7 @@ object PinnedTls {
             .hostnameVerifier { _, _ -> true } // the pin replaces name checks, as in Anthias
             .followRedirects(false)
             .followSslRedirects(false)
-            .connectTimeout(10, TimeUnit.SECONDS)
+            .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
             .apply(builder)
             .build()
     }

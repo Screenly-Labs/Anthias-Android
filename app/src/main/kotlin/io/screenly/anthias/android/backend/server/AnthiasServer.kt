@@ -41,7 +41,10 @@ class Management(
     fun sync(scope: CoroutineScope) {
         try {
             if (service.listenerNeeded) m2m.start() else m2m.stop()
-        } catch (e: Exception) {
+        } catch (
+            // Opening the port touches the keystore, TLS and sockets; any failure is logged and tried again next sync
+            @Suppress("TooGenericExceptionCaught") e: Exception,
+        ) {
             Log.e("Management", "Could not open port ${ManagementService.M2M_PORT}", e)
         }
         if (service.isManaged) push.start(scope) else push.stop()
