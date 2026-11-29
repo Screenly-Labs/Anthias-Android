@@ -49,6 +49,7 @@ class JsonFields(private val body: JsonObject) {
         return value
     }
 
+    @Suppress("ThrowsCount") // one throw per DRF error message
     fun string(name: String, required: Boolean = false, allowBlank: Boolean = false): String? {
         val value = raw(name, required) ?: return null
         if (value is JsonNull) throw ApiError.field(name, "This field may not be null.")
@@ -69,6 +70,7 @@ class JsonFields(private val body: JsonObject) {
         }
     }
 
+    @Suppress("ThrowsCount") // one throw per DRF error message
     fun long(name: String, required: Boolean = false, min: Long? = null, max: Long? = null): Long? {
         val value = raw(name, required) ?: return null
         val p = value as? JsonPrimitive ?: throw ApiError.field(name, "A valid integer is required.")
@@ -84,13 +86,16 @@ class JsonFields(private val body: JsonObject) {
     fun dateTime(name: String, required: Boolean = false): Long? {
         val s = string(name, required) ?: return null
         return parseDateTime(s) ?: throw ApiError.field(
-            name, "Datetime has wrong format. Use one of these formats instead: YYYY-MM-DDThh:mm[:ss[.uuuuuu]][+HH:MM|-HH:MM|Z]."
+            name,
+            "Datetime has wrong format. Use one of these formats instead: " +
+                "YYYY-MM-DDThh:mm[:ss[.uuuuuu]][+HH:MM|-HH:MM|Z].",
         )
     }
 
     fun array(name: String): JsonArray? {
         val value = raw(name, false) ?: return null
-        return value as? JsonArray ?: throw ApiError.field(name, "Expected a list of items but got type \"${value::class.simpleName}\".")
+        return value as? JsonArray
+            ?: throw ApiError.field(name, "Expected a list of items but got type \"${value::class.simpleName}\".")
     }
 
     fun obj(name: String): JsonObject? {

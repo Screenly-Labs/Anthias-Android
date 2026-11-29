@@ -2,6 +2,7 @@ package io.screenly.anthias.android.backend.models
 
 import android.webkit.MimeTypeMap
 import io.screenly.anthias.android.backend.database.AssetEntity
+import io.screenly.anthias.android.backend.validation.RequestValidators
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,10 +13,12 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /** "No end date": 9999-12-31T23:59:59Z. */
@@ -26,20 +29,26 @@ const val DURATION_S_MAX = 365L * 24 * 60 * 60
 const val REFRESH_INTERVAL_S_MAX = 86_400
 const val MAX_ASSET_HEADERS = 20
 
-val ALL_DAYS: List<Int> = (1..7).toList()
+/** ISO weekdays, 1 (Monday) to 7 (Sunday), as Anthias stores them in `play_days`. */
+val ISO_DAYS: IntRange = DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value
+val ALL_DAYS: List<Int> = ISO_DAYS.toList()
+
+const val MILLIS_PER_SECOND = 1000L
+
+private val TIME_OF_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 private val json = Json { ignoreUnknownKeys = true }
 
 /** Accepts `HH:MM` or `HH:MM:SS[.ffffff]`; returns `HH:MM:SS`, or null if malformed. */
 fun normalizeTime(value: String): String? = try {
-    LocalTime.parse(value.trim()).withNano(0).toString().let { if (it.length == 5) "$it:00" else it }
+    LocalTime.parse(value.trim()).format(TIME_OF_DAY)
 } catch (_: DateTimeParseException) {
     null
 }
 
 fun AssetEntity.playDaysList(): List<Int> = runCatching {
     json.parseToJsonElement(playDays).jsonArray.map { it.jsonPrimitive.int }
-}.getOrNull()?.filter { it in 1..7 }?.distinct()?.sorted()?.takeIf { it.isNotEmpty() } ?: ALL_DAYS
+}.getOrNull()?.filter { it in ISO_DAYS }?.distinct()?.sorted()?.takeIf { it.isNotEmpty() } ?: ALL_DAYS
 
 fun AssetEntity.metadataObject(): JsonObject =
     runCatching { json.parseToJsonElement(metadata).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
@@ -52,7 +61,7 @@ fun AssetEntity.customHeaders(): Map<String, String> {
     val headers = metadataObject()["headers"] as? JsonObject ?: return emptyMap()
     return headers.mapNotNull { (k, v) ->
         val value = (v as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@mapNotNull null
-        if (isValidHeaderName(k) && isValidHeaderValue(value)) k to value else null
+        if (RequestValidators.isValidHeaderName(k) && RequestValidators.isValidHeaderValue(value)) k to value else null
     }.toMap()
 }
 
@@ -68,27 +77,24 @@ val AssetEntity.isLocalFile: Boolean get() = uri.startsWith("/")
  * (from > to) belongs to the day it starts on.
  */
 fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
-    if (!isEnabled) return false
     val nowMs = now.toEpochMilli()
-    if (!(startDate < nowMs && nowMs < endDate)) return false
+    if (!isEnabled || nowMs <= startDate || nowMs >= endDate) return false
 
     val local = ZonedDateTime.ofInstant(now, zone)
     val weekday = local.dayOfWeek.value
     val days = playDaysList()
     val from = playTimeFrom?.let(::normalizeTime)?.let(LocalTime::parse)
     val to = playTimeTo?.let(::normalizeTime)?.let(LocalTime::parse)
-    if (from == null || to == null) return weekday in days
-
     val time = local.toLocalTime()
-    if (from <= to) return weekday in days && time >= from && time < to
-    if (time >= from) return weekday in days
-    if (time < to) return (if (weekday > 1) weekday - 1 else 7) in days
-    return false
+    return when {
+        from == null || to == null -> weekday in days
+        from <= to -> weekday in days && time >= from && time < to
+        time >= from -> weekday in days
+        // After midnight in an overnight window: it belongs to the day before.
+        time < to -> local.dayOfWeek.minus(1).value in days
+        else -> false
+    }
 }
-
-private val HEADER_NAME = Regex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
-fun isValidHeaderName(name: String) = HEADER_NAME.matches(name)
-fun isValidHeaderValue(value: String) = '\r' !in value && '\n' !in value && '\u0000' !in value
 
 /**
  * The MIME type the player needs. Anthias stores a coarse type, so the

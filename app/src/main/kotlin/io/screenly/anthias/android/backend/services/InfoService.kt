@@ -21,11 +21,12 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import kotlin.math.roundToLong
+import java.util.Locale
 
 /**
  * Anthias `GET /api/v2/info`, from Android's own system services. The
@@ -60,7 +61,7 @@ class InfoService(
     fun health(): Map<String, JsonElement> {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mem = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
-        val uptimeS = SystemClock.elapsedRealtime() / 1000
+        val uptime = Duration.ofMillis(SystemClock.elapsedRealtime())
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return mapOf(
             "loadavg" to (loadAvg15()?.let(::JsonPrimitive) ?: JsonNull),
@@ -69,17 +70,19 @@ class InfoService(
             "anthias_version" to JsonPrimitive("${BuildConfig.VERSION_NAME}@android"),
             "device_model" to JsonPrimitive("${Build.MANUFACTURER} ${Build.MODEL}".trim()),
             "uptime" to buildJsonObject {
-                put("days", uptimeS / 86_400)
-                put("hours", ((uptimeS % 86_400) / 3600.0 * 100).roundToLong() / 100.0)
+                put("days", uptime.toDays())
+                // The hours past the last whole day, to two decimals
+                val hours = uptime.minusDays(uptime.toDays()).toMinutes() / MINUTES_PER_HOUR
+                put("hours", "%.2f".format(Locale.ROOT, hours).toDouble())
             },
             "memory" to buildJsonObject {
-                put("total", mem.totalMem shr 20)
-                put("used", (mem.totalMem - mem.availMem) shr 20)
-                put("free", mem.availMem shr 20)
+                put("total", mem.totalMem.toMiB())
+                put("used", (mem.totalMem - mem.availMem).toMiB())
+                put("free", mem.availMem.toMiB())
                 put("shared", 0)
                 put("buff", 0)
                 put("cache", 0)
-                put("available", mem.availMem shr 20)
+                put("available", mem.availMem.toMiB())
                 put("low_ram", am.isLowRamDevice)
             },
             "under_voltage" to buildJsonObject {
@@ -114,7 +117,7 @@ class InfoService(
         /** Django's `filesizeformat` (1024-based, one decimal, no-break space), which the controller parses. */
         fun fileSizeFormat(bytes: Long): String {
             val nbsp = ' '
-            val kb = 1024.0
+            val kb = BYTES_PER_KIB
             val units = listOf("KB", "MB", "GB", "TB", "PB")
             if (bytes < kb) return "$bytes${nbsp}bytes"
             var value = bytes / kb
@@ -126,12 +129,14 @@ class InfoService(
             return String.format(java.util.Locale.ROOT, "%.1f", value) + nbsp + units[unit]
         }
 
-        fun utcOffset(now: ZonedDateTime): String {
-            val total = now.offset.totalSeconds
-            if (total == 0) return "UTC+00:00"
-            val sign = if (total < 0) '-' else '+'
-            val abs = kotlin.math.abs(total)
-            return "UTC$sign%02d:%02d".format(abs / 3600, (abs % 3600) / 60)
-        }
+        /** `UTC+05:30`; ZoneOffset.id is `Z` for UTC itself. */
+        fun utcOffset(now: ZonedDateTime): String =
+            "UTC" + if (now.offset.totalSeconds == 0) "+00:00" else now.offset.id
+
+        private const val BYTES_PER_KIB = 1024.0
+        private const val MINUTES_PER_HOUR = 60.0
+        private const val MIB_SHIFT = 20
+
+        private fun Long.toMiB(): Long = this shr MIB_SHIFT
     }
 }

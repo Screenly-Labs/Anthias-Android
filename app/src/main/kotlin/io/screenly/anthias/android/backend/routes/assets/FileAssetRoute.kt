@@ -6,6 +6,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.header
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.respond
@@ -77,89 +78,32 @@ val fileAssetSpec = EndpointSpec(
     ),
 )
 
-private data class Range(val start: Long, val end: Long, val total: Long)
+private const val COPY_BUFFER_BYTES = 64 * 1024
+
+private data class Range(val start: Long, val end: Long, val total: Long) {
+    val length: Long get() = end - start + 1
+    val isLast: Boolean get() = end + 1 == total
+}
 
 fun Route.fileAssetRoute(assetDir: String) {
     post("/file_asset") {
         val dir = File(assetDir).also { it.mkdirs() }
-
-        val range = call.request.header(HttpHeaders.ContentRange)?.let { header ->
-            val m = CONTENT_RANGE.matchEntire(header.trim())
-                ?: throw ApiError.field("Content-Range", "Malformed Content-Range header.")
-            val r = Range(m.groupValues[1].toLong(), m.groupValues[2].toLong(), m.groupValues[3].toLong())
-            if (r.end < r.start || r.end >= r.total) {
-                throw ApiError.field(
-                    "Content-Range",
-                    "Invalid Content-Range bounds."
-                )
-            }
-            r
-        }
-
-        val uploadId = if (range != null) {
-            call.request.header("X-Upload-Id")?.trim()?.lowercase()?.also {
-                if (!RequestValidators.isValidUploadId(it)) throw ApiError.field("X-Upload-Id", "Malformed upload id.")
-            }
-        } else {
-            null
-        }
-        val id = uploadId ?: UUID.randomUUID().toString().replace("-", "")
+        val range = parseRange(call.request.header(HttpHeaders.ContentRange))
+        // The id ties the pieces of a chunked upload together; a single-piece upload gets a new one.
+        val id = (if (range != null) uploadId(call) else null) ?: UUID.randomUUID().toString().replace("-", "")
         val target = File(dir, "$id.tmp")
 
-        val incoming = range?.let { it.end - it.start + 1 } ?: call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
+        val incoming = range?.length ?: call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
         if (incoming != null && StatFs(dir.path).availableBytes < incoming) {
             throw ApiError.detail(DISK_FULL, HttpStatusCode.InsufficientStorage)
         }
 
         var result: FileAssetResponse? = null
-        val multipart = call.receiveMultipart(formFieldLimit = Long.MAX_VALUE)
-        multipart.forEachPart { part ->
+        call.receiveMultipart(formFieldLimit = Long.MAX_VALUE).forEachPart { part ->
             try {
-                if (part !is PartData.FileItem || part.name != "file_upload" || result != null) return@forEachPart
-
-                val ext = part.originalFileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
-                val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-                if (type == null || type.substringBefore('/') !in setOf("image", "video")) {
-                    throw ApiError.field("file_upload", "Invalid file type. Expected image or video.")
+                if (part is PartData.FileItem && part.name == "file_upload" && result == null) {
+                    result = storePart(part, target, range, id)
                 }
-
-                val written = try {
-                    withContext(Dispatchers.IO) {
-                        RandomAccessFile(target, "rw").use { raf ->
-                            if (range == null) raf.setLength(0)
-                            raf.seek(range?.start ?: 0)
-                            var count = 0L
-                            part.provider().toInputStream().use { input ->
-                                val buffer = ByteArray(64 * 1024)
-                                while (true) {
-                                    val n = input.read(buffer)
-                                    if (n < 0) break
-                                    raf.write(buffer, 0, n)
-                                    count += n
-                                }
-                            }
-                            if (range != null && range.end + 1 == range.total) raf.setLength(range.total)
-                            count
-                        }
-                    }
-                } catch (e: IOException) {
-                    target.delete()
-                    if (e.message?.contains("ENOSPC") == true || e.message?.contains("No space left") == true) {
-                        throw ApiError.detail(DISK_FULL, HttpStatusCode.InsufficientStorage)
-                    }
-                    throw e
-                }
-
-                if (range != null && written != range.end - range.start + 1) {
-                    target.delete()
-                    throw ApiError.field("Content-Range", "Chunk length does not match the declared range.")
-                }
-
-                val complete = range == null || range.end + 1 == range.total
-                if (complete) checkPlayable(target, type)
-
-                val outExt = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: ext
-                result = FileAssetResponse(uri = target.absolutePath, ext = ".$outExt", uploadId = id)
             } finally {
                 part.dispose()
             }
@@ -167,6 +111,67 @@ fun Route.fileAssetRoute(assetDir: String) {
 
         call.respond(result ?: throw ApiError.field("file_upload", "No file uploaded."))
     }
+}
+
+private fun parseRange(header: String?): Range? {
+    if (header == null) return null
+    val m = CONTENT_RANGE.matchEntire(header.trim())
+        ?: throw ApiError.field("Content-Range", "Malformed Content-Range header.")
+    val (start, end, total) = m.destructured
+    val r = Range(start.toLong(), end.toLong(), total.toLong())
+    if (r.end < r.start || r.end >= r.total) throw ApiError.field("Content-Range", "Invalid Content-Range bounds.")
+    return r
+}
+
+private fun uploadId(call: ApplicationCall): String? =
+    call.request.header("X-Upload-Id")?.trim()?.lowercase()?.also {
+        if (!RequestValidators.isValidUploadId(it)) throw ApiError.field("X-Upload-Id", "Malformed upload id.")
+    }
+
+private suspend fun storePart(part: PartData.FileItem, target: File, range: Range?, id: String): FileAssetResponse {
+    val ext = part.originalFileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+    val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+    if (type == null || type.substringBefore('/') !in setOf("image", "video")) {
+        throw ApiError.field("file_upload", "Invalid file type. Expected image or video.")
+    }
+
+    val written = writePart(part, target, range)
+    if (range != null && written != range.length) {
+        target.delete()
+        throw ApiError.field("Content-Range", "Chunk length does not match the declared range.")
+    }
+    if (range == null || range.isLast) checkPlayable(target, type)
+
+    val outExt = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: ext
+    return FileAssetResponse(uri = target.absolutePath, ext = ".$outExt", uploadId = id)
+}
+
+/** Writes the part at its place in [target]; returns the number of bytes written. */
+private suspend fun writePart(part: PartData.FileItem, target: File, range: Range?): Long = try {
+    withContext(Dispatchers.IO) {
+        RandomAccessFile(target, "rw").use { raf ->
+            if (range == null) raf.setLength(0)
+            raf.seek(range?.start ?: 0)
+            var count = 0L
+            part.provider().toInputStream().use { input ->
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    raf.write(buffer, 0, n)
+                    count += n
+                }
+            }
+            if (range != null && range.isLast) raf.setLength(range.total)
+            count
+        }
+    }
+} catch (e: IOException) {
+    target.delete()
+    if (e.message?.contains("ENOSPC") == true || e.message?.contains("No space left") == true) {
+        throw ApiError.detail(DISK_FULL, HttpStatusCode.InsufficientStorage)
+    }
+    throw e
 }
 
 /** Refuses a finished upload this device can't show, before an asset is made of it. */

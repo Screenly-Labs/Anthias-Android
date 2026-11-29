@@ -16,6 +16,11 @@ class DeviceControlService(private val context: Context) {
 
     /** After a moment, so the HTTP reply gets out first. */
     fun rebootSoon() {
-        Handler(Looper.getMainLooper()).postDelayed({ dpm.reboot(admin) }, 1000)
+        Handler(Looper.getMainLooper()).postDelayed({ dpm.reboot(admin) }, REBOOT_DELAY_MS)
+    }
+
+    private companion object {
+        /** Long enough for the HTTP response to get out first. */
+        const val REBOOT_DELAY_MS = 1000L
     }
 }

@@ -17,6 +17,8 @@ data class DeviceSettings(
     val stayOnTopInterval: Int = 10
 )
 
+private const val STAY_ON_TOP_INTERVAL_S_MAX = 3600L
+
 class DeviceSettingsService(
     private val dao: DeviceSettingsDao
 ) {
@@ -59,12 +61,14 @@ class DeviceSettingsService(
 
         val updated = settings.copy(
             playerName = f.string("player_name", allowBlank = true) ?: settings.playerName,
-            defaultDuration = f.long("default_duration", min = 0, max = DURATION_S_MAX)?.toInt() ?: settings.defaultDuration,
+            defaultDuration = f.long("default_duration", min = 0, max = DURATION_S_MAX)?.toInt()
+                ?: settings.defaultDuration,
             defaultStreamingDuration = f.long("default_streaming_duration", min = 0, max = DURATION_S_MAX)?.toInt()
                 ?: settings.defaultStreamingDuration,
             shufflePlaylist = f.boolean("shuffle_playlist") ?: settings.shufflePlaylist,
             screenRotation = rotation ?: settings.screenRotation,
-            stayOnTopInterval = f.long("stay_on_top_interval", min = 1, max = 3600)?.toInt() ?: settings.stayOnTopInterval,
+            stayOnTopInterval = f.long("stay_on_top_interval", min = 1, max = STAY_ON_TOP_INTERVAL_S_MAX)?.toInt()
+                ?: settings.stayOnTopInterval,
         )
 
         dao.update(updated.toEntity())

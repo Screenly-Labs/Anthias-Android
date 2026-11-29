@@ -9,6 +9,7 @@ import java.io.File
 
 /** Media inspection with the platform's own decoders and parsers. */
 object MediaProbe {
+    private const val HALF_TURN_DEGREES = 180
 
     data class VideoInfo(val codec: String?, val width: Int?, val height: Int?, val durationMs: Long?)
 
@@ -48,8 +49,9 @@ object MediaProbe {
             }
             var w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
             var h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
-            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            if (rotation == 90 || rotation == 270) w = h.also { h = w }
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            if (rotation % HALF_TURN_DEGREES != 0) w = h.also { h = w } // a quarter turn swaps the sides
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             VideoInfo(if (source.startsWith("/")) videoCodec(File(source)) else null, w, h, duration)
         } catch (_: Exception) {

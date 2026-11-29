@@ -92,7 +92,8 @@ class AssetV2MappingTest {
     @Test
     fun `refresh interval and headers come out of metadata, sanitised`() {
         val v2 = entity(
-            metadata = """{"refresh_interval_s": 999999, "headers": {"X-Token": "abc", "Bad Name": "x"}, "width": 1920}""",
+            metadata = """{"refresh_interval_s": 999999, "width": 1920, """ +
+                """"headers": {"X-Token": "abc", "Bad Name": "x"}}""",
         ).toV2(now)
 
         assertEquals(86_400, v2.refreshIntervalS)

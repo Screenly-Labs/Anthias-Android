@@ -21,7 +21,8 @@ val assetPatchSpec = EndpointSpec(
     method = "patch",
     operation = Operation(
         summary = "Partially update asset",
-        description = "The URI and type of an asset can't be changed. A video's duration is measured and can't be overridden.",
+        description = "The URI and type of an asset can't be changed. " +
+            "A video's duration is measured and can't be overridden.",
         operationId = "patchAsset",
         tags = listOf("assets"),
         parameters = listOf(pathParam("assetId")),

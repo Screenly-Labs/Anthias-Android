@@ -27,7 +27,8 @@ val assetContentSpec = EndpointSpec(
     method = "get",
     operation = Operation(
         summary = "Get asset content",
-        description = "For a URL asset `{type: \"url\", url}`. For a file `{type: \"file\", filename, mimetype, content}` " +
+        description = "For a URL asset `{type: \"url\", url}`. " +
+            "For a file `{type: \"file\", filename, mimetype, content}` " +
             "with the file base64-encoded in `content`. To stream the file itself use /media.",
         operationId = "getAssetContent",
         tags = listOf("assets"),

@@ -5,14 +5,15 @@ import io.screenly.anthias.android.backend.database.AssetEntity
 import io.screenly.anthias.android.backend.database.PlaybackErrorDao
 import io.screenly.anthias.android.backend.dto.AssetV2
 import io.screenly.anthias.android.backend.dto.PlaybackErrorResponse
+import io.screenly.anthias.android.backend.models.ALL_DAYS
 import io.screenly.anthias.android.backend.models.DURATION_S_MAX
+import io.screenly.anthias.android.backend.models.ISO_DAYS
 import io.screenly.anthias.android.backend.models.MAX_ASSET_HEADERS
+import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
 import io.screenly.anthias.android.backend.models.REFRESH_INTERVAL_S_MAX
 import io.screenly.anthias.android.backend.models.customHeaders
 import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.models.isLocalFile
-import io.screenly.anthias.android.backend.models.isValidHeaderName
-import io.screenly.anthias.android.backend.models.isValidHeaderValue
 import io.screenly.anthias.android.backend.models.isVideo
 import io.screenly.anthias.android.backend.models.metadataObject
 import io.screenly.anthias.android.backend.models.normalizeTime
@@ -37,6 +38,9 @@ import kotlin.math.roundToLong
  * `CreateAssetSerializerV2` / `UpdateAssetSerializerV2`, so the Anthias
  * web UI and a multi-screen controller can manage this device unchanged.
  */
+private const val TIME_FORMAT_ERROR =
+    "Time has wrong format. Use one of these formats instead: hh:mm[:ss[.uuuuuu]]."
+
 class AssetService(
     private val dao: AssetDao,
     private val errorDao: PlaybackErrorDao,
@@ -73,50 +77,12 @@ class AssetService(
         }
 
         val id = UUID.randomUUID().toString().replace("-", "")
-        var uri = rawUri.replace("&amp;", "&")
-            .replace("<", "&lt;").replace(">", "&gt;")
-            .replace("'", "&apos;").replace("\"", "&quot;")
-
-        // A local upload (from POST /file_asset) is renamed to <asset_id><ext>.
-        if (uri.startsWith("/")) {
-            if (!RequestValidators.isFileInside(uri, assetDir)) {
-                throw ApiError.field("uri", "Invalid file path. Failed to add asset.")
-            }
-            if (ext.isNotEmpty() && !RequestValidators.isValidExt(ext)) {
-                throw ApiError.field("ext", "Invalid file extension.")
-            }
-            val target = File(assetDir, "$id$ext")
-            if (!File(uri).renameTo(target)) throw ApiError.error("Could not store the uploaded file.")
-            uri = target.absolutePath
-        } else if (!RequestValidators.isValidUrl(uri)) {
-            throw ApiError.field("uri", "Invalid URL. Failed to add asset.")
-        }
-
+        val uri = storeUri(rawUri, ext, id)
         val metadata = buildMap<String, kotlinx.serialization.json.JsonElement> {
             parseRefreshInterval(f)?.let { put("refresh_interval_s", JsonPrimitive(it)) }
             parseHeaders(f)?.takeIf { it.isNotEmpty() }?.let { put("headers", it) }
         }.toMutableMap()
-
-        // Videos are measured on the device, as in Anthias: the client sends 0.
-        val finalDuration = if ("video" in mimetype) {
-            if (duration != 0L) throw ApiError.error("Duration must be zero for video assets.")
-            val info = withContext(Dispatchers.IO) { MediaProbe.video(uri) }
-            val ms = info.durationMs ?: run {
-                if (uri.startsWith("/")) File(uri).delete()
-                throw ApiError.error("Could not determine duration of video '$rawUri'")
-            }
-            info.width?.let { metadata["width"] = JsonPrimitive(it) }
-            info.height?.let { metadata["height"] = JsonPrimitive(it) }
-            (ms / 1000.0).roundToLong().coerceIn(0, DURATION_S_MAX)
-        } else {
-            if (uri.startsWith("/") && mimetype == "image") {
-                MediaProbe.imageSize(File(uri))?.let { (w, h) ->
-                    metadata["width"] = JsonPrimitive(w)
-                    metadata["height"] = JsonPrimitive(h)
-                }
-            }
-            duration
-        }
+        val finalDuration = measure(uri, rawUri, mimetype, duration, metadata)
 
         val playOrder = f.long("play_order")?.toInt() ?: ((dao.getMaxOrder() ?: -1) + 1)
 
@@ -134,7 +100,7 @@ class AssetService(
             skipAssetCheck = f.boolean("skip_asset_check") ?: false,
             skipSslVerify = f.boolean("skip_ssl_verify") ?: false,
             isProcessing = f.boolean("is_processing") ?: false,
-            playDays = (playDays ?: (1..7).toList()).joinToString(",", "[", "]"),
+            playDays = (playDays ?: ALL_DAYS).joinToString(",", "[", "]"),
             playTimeFrom = timeFrom,
             playTimeTo = timeTo,
             metadata = JsonObject(metadata).toString(),
@@ -151,34 +117,9 @@ class AssetService(
         val required = !partial
         if (required) f.requireAll("name", "start_date", "end_date", "duration", "is_enabled")
 
-        val name = f.string("name", required = required)
-        val startDate = f.dateTime("start_date", required = required) ?: existing.startDate
-        val endDate = f.dateTime("end_date", required = required) ?: existing.endDate
-        val duration = f.long("duration", required = required, min = 0, max = DURATION_S_MAX)
-        val isEnabled = f.boolean("is_enabled", required = required) ?: existing.isEnabled
-        val playDays = parsePlayDays(f)
-        val (timeFrom, timeTo) = parseTimeWindow(f, existing)
-        if (startDate > endDate) throw ApiError.field("end_date", "End date must not be before the start date.")
-
-        val metadata = existing.metadataObject().toMutableMap()
-        parseRefreshInterval(f)?.let { metadata["refresh_interval_s"] = JsonPrimitive(it) }
-        parseHeaders(f)?.let { if (it.isEmpty()) metadata.remove("headers") else metadata["headers"] = it }
-
-        val updated = existing.copy(
-            name = name ?: existing.name,
-            startDate = startDate,
-            endDate = endDate,
-            duration = if (existing.isVideo) existing.duration else (duration ?: existing.duration),
-            isEnabled = isEnabled,
-            isProcessing = f.boolean("is_processing") ?: existing.isProcessing,
-            nocache = f.boolean("nocache") ?: existing.nocache,
-            playOrder = f.long("play_order")?.toInt() ?: existing.playOrder,
-            skipAssetCheck = f.boolean("skip_asset_check") ?: existing.skipAssetCheck,
-            skipSslVerify = f.boolean("skip_ssl_verify") ?: existing.skipSslVerify,
-            playDays = playDays?.joinToString(",", "[", "]") ?: existing.playDays,
-            playTimeFrom = timeFrom,
-            playTimeTo = timeTo,
-            metadata = JsonObject(metadata).toString(),
+        val updated = withSchedule(withOptionalFields(existing, f), f, required).copy(
+            name = f.string("name", required = required) ?: existing.name,
+            metadata = updatedMetadata(existing, f),
         )
         dao.update(updated)
 
@@ -219,6 +160,98 @@ class AssetService(
         }
     }
 
+    /**
+     * Escapes the URI as Anthias does. A local upload (from POST /file_asset) is renamed to
+     * <asset_id><ext>; anything else must be a valid URL.
+     */
+    private fun storeUri(rawUri: String, ext: String, id: String): String {
+        val uri = rawUri.replace("&amp;", "&")
+            .replace("<", "&lt;").replace(">", "&gt;")
+            .replace("'", "&apos;").replace("\"", "&quot;")
+        if (uri.startsWith("/")) return storeUpload(uri, ext, id)
+        if (!RequestValidators.isValidUrl(uri)) throw ApiError.field("uri", "Invalid URL. Failed to add asset.")
+        return uri
+    }
+
+    private fun storeUpload(path: String, ext: String, id: String): String {
+        if (!RequestValidators.isFileInside(path, assetDir)) {
+            throw ApiError.field("uri", "Invalid file path. Failed to add asset.")
+        }
+        if (ext.isNotEmpty() && !RequestValidators.isValidExt(ext)) {
+            throw ApiError.field("ext", "Invalid file extension.")
+        }
+        val target = File(assetDir, "$id$ext")
+        if (!File(path).renameTo(target)) throw ApiError.error("Could not store the uploaded file.")
+        return target.absolutePath
+    }
+
+    /**
+     * The duration to store, adding the media size to [metadata]. Videos are measured on the
+     * device, as in Anthias: the client sends 0.
+     */
+    private suspend fun measure(
+        uri: String,
+        rawUri: String,
+        mimetype: String,
+        duration: Long,
+        metadata: MutableMap<String, kotlinx.serialization.json.JsonElement>,
+    ): Long {
+        if ("video" !in mimetype) {
+            if (uri.startsWith("/") && mimetype == "image") {
+                MediaProbe.imageSize(File(uri))?.let { (w, h) ->
+                    metadata["width"] = JsonPrimitive(w)
+                    metadata["height"] = JsonPrimitive(h)
+                }
+            }
+            return duration
+        }
+        if (duration != 0L) throw ApiError.error("Duration must be zero for video assets.")
+        val info = withContext(Dispatchers.IO) { MediaProbe.video(uri) }
+        val ms = info.durationMs ?: run {
+            if (uri.startsWith("/")) File(uri).delete()
+            throw ApiError.error("Could not determine duration of video '$rawUri'")
+        }
+        info.width?.let { metadata["width"] = JsonPrimitive(it) }
+        info.height?.let { metadata["height"] = JsonPrimitive(it) }
+        return (ms.toDouble() / MILLIS_PER_SECOND).roundToLong().coerceIn(0, DURATION_S_MAX)
+    }
+
+    /** Dates, duration, enabled state, days and time window; a PATCH leaves out what it doesn't change. */
+    private fun withSchedule(existing: AssetEntity, f: JsonFields, required: Boolean): AssetEntity {
+        val startDate = f.dateTime("start_date", required = required) ?: existing.startDate
+        val endDate = f.dateTime("end_date", required = required) ?: existing.endDate
+        val duration = f.long("duration", required = required, min = 0, max = DURATION_S_MAX)
+        val isEnabled = f.boolean("is_enabled", required = required) ?: existing.isEnabled
+        val playDays = parsePlayDays(f)
+        val (timeFrom, timeTo) = parseTimeWindow(f, existing)
+        if (startDate > endDate) throw ApiError.field("end_date", "End date must not be before the start date.")
+        return existing.copy(
+            startDate = startDate,
+            endDate = endDate,
+            duration = if (existing.isVideo) existing.duration else (duration ?: existing.duration),
+            isEnabled = isEnabled,
+            playDays = playDays?.joinToString(",", "[", "]") ?: existing.playDays,
+            playTimeFrom = timeFrom,
+            playTimeTo = timeTo,
+        )
+    }
+
+    private fun updatedMetadata(existing: AssetEntity, f: JsonFields): String {
+        val metadata = existing.metadataObject().toMutableMap()
+        parseRefreshInterval(f)?.let { metadata["refresh_interval_s"] = JsonPrimitive(it) }
+        parseHeaders(f)?.let { if (it.isEmpty()) metadata.remove("headers") else metadata["headers"] = it }
+        return JsonObject(metadata).toString()
+    }
+
+    /** The fields PUT and PATCH may leave out: absent means unchanged. */
+    private fun withOptionalFields(existing: AssetEntity, f: JsonFields) = existing.copy(
+        isProcessing = f.boolean("is_processing") ?: existing.isProcessing,
+        nocache = f.boolean("nocache") ?: existing.nocache,
+        playOrder = f.long("play_order")?.toInt() ?: existing.playOrder,
+        skipAssetCheck = f.boolean("skip_asset_check") ?: existing.skipAssetCheck,
+        skipSslVerify = f.boolean("skip_ssl_verify") ?: existing.skipSslVerify,
+    )
+
     private suspend fun uniqueName(name: String): String {
         val names = dao.getAllNames().toHashSet()
         if (name !in names) return name
@@ -231,7 +264,7 @@ class AssetService(
         val array = f.array("play_days") ?: return null
         val days = array.map {
             val d = (it as? JsonPrimitive)?.intOrNull
-            if (d == null || d !in 1..7) {
+            if (d == null || d !in ISO_DAYS) {
                 throw ApiError.field(
                     "play_days",
                     "Invalid day: $it. Must be 1 (Mon) - 7 (Sun)."
@@ -242,7 +275,8 @@ class AssetService(
         if (days.isEmpty()) {
             throw ApiError.field(
                 "play_days",
-                "play_days must contain at least one day. To stop playback entirely, disable the asset (is_enabled=false).",
+                "play_days must contain at least one day. " +
+                    "To stop playback entirely, disable the asset (is_enabled=false).",
             )
         }
         return days
@@ -258,7 +292,7 @@ class AssetService(
                 if (s.isEmpty()) {
                     null
                 } else {
-                    normalizeTime(s) ?: throw ApiError.field(field, "Time has wrong format. Use one of these formats instead: hh:mm[:ss[.uuuuuu]].")
+                    normalizeTime(s) ?: throw ApiError.field(field, TIME_FORMAT_ERROR)
                 }
             }
         }
@@ -283,11 +317,11 @@ class AssetService(
             "Invalid custom headers. Each entry needs a valid header-name token (letters, digits, and " +
                 "!#\$%&'*+-.^_`|~) and a value with no CR/LF, and at most $MAX_ASSET_HEADERS headers are allowed.",
         )
-        if (headers.size > MAX_ASSET_HEADERS) throw invalid
-        headers.forEach { (k, v) ->
-            val value = (v as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: throw invalid
-            if (!isValidHeaderName(k) || !isValidHeaderValue(value)) throw invalid
+        val valid = headers.size <= MAX_ASSET_HEADERS && headers.all { (k, v) ->
+            val value = (v as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            value != null && RequestValidators.isValidHeaderName(k) && RequestValidators.isValidHeaderValue(value)
         }
+        if (!valid) throw invalid
         return headers
     }
 }

@@ -38,47 +38,26 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Pa
     val infoService = InfoService(context, filesDir, DeviceInfoService(context), updateCheckService)
     val deviceControlService = DeviceControlService(context)
 
+    val services = Services(
+        assets = assetService,
+        thumbnails = thumbnailService,
+        deviceSettings = deviceSettingsService,
+        info = infoService,
+        deviceControl = deviceControlService,
+        app = appService,
+        updateCheck = updateCheckService,
+    )
     val server = embeddedServer(CIO, port = SERVER_PORT, host = "0.0.0.0") {
-        module(
-            assetService = assetService,
-            thumbnailService = thumbnailService,
-            deviceSettingsService = deviceSettingsService,
-            infoService = infoService,
-            deviceControlService = deviceControlService,
-            appService = appService,
-            updateCheckService = updateCheckService,
-            filesDir = filesDir,
-            assetManager = context.assets
-        )
+        module(services, filesDir, context.assets)
     }
     return Pair(server, updateCheckService)
 }
 
-fun Application.module(
-    assetService: AssetService,
-    thumbnailService: ThumbnailService,
-    deviceSettingsService: DeviceSettingsService,
-    infoService: InfoService,
-    deviceControlService: DeviceControlService,
-    appService: AppService,
-    updateCheckService: UpdateCheckService,
-    filesDir: String,
-    assetManager: AssetManager,
-) {
+fun Application.module(services: Services, filesDir: String, assetManager: AssetManager) {
     configureSerialization()
     configureWebSockets()
     configureCORS()
     configureStatusPages()
     configureHTTP()
-    configureRouting(
-        assetService = assetService,
-        thumbnailService = thumbnailService,
-        deviceSettingsService = deviceSettingsService,
-        infoService = infoService,
-        deviceControlService = deviceControlService,
-        appService = appService,
-        updateCheckService = updateCheckService,
-        filesDir = filesDir,
-        assetManager = assetManager
-    )
+    configureRouting(services, filesDir, assetManager)
 }

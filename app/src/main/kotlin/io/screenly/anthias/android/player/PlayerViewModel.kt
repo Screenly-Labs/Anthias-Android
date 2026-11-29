@@ -7,6 +7,7 @@ import io.github._514sid.gapless.GaplessAsset
 import io.github._514sid.gapless.GaplessEvent
 import io.screenly.anthias.android.backend.database.AppDatabase
 import io.screenly.anthias.android.backend.database.AssetEntity
+import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
 import io.screenly.anthias.android.backend.models.mediaHeight
 import io.screenly.anthias.android.backend.models.mediaWidth
 import io.screenly.anthias.android.backend.models.playDaysList
@@ -54,7 +55,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun observeAssets() {
         assetDao.observeEnabled()
             .combine(settingsDao.observeSettings()) { assets, settings ->
-                val fallbackS = (settings?.defaultDuration ?: 10).toLong()
+                val fallbackS = (settings?.defaultDuration ?: DEFAULT_DURATION_S).toLong()
                 assets.map { it.toGaplessAsset(fallbackS) }
             }
             .onEach { assets ->
@@ -90,11 +91,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
  * 0.0.13 from the same fields; the device applies Anthias's rules itself
  * once it moves to Screenly-Labs/gapless, where the host owns the schedule.
  */
+private const val DEFAULT_DURATION_S = 10
+
 private fun AssetEntity.toGaplessAsset(fallbackDurationS: Long): GaplessAsset = GaplessAsset(
     id = assetId,
     uri = uri,
     mimeType = playbackMimeType(),
-    durationMs = (if (duration > 0) duration else fallbackDurationS.coerceAtLeast(1)) * 1000,
+    durationMs = (if (duration > 0) duration else fallbackDurationS.coerceAtLeast(1)) * MILLIS_PER_SECOND,
     startDate = startDate,
     endDate = endDate,
     playDays = playDaysList().map(DayOfWeek::of).toSet(),
@@ -102,5 +105,5 @@ private fun AssetEntity.toGaplessAsset(fallbackDurationS: Long): GaplessAsset = 
     playTimeTo = playTimeTo,
     width = mediaWidth(),
     height = mediaHeight(),
-    refreshIntervalMs = refreshIntervalS().takeIf { it > 0 }?.let { it * 1000L },
+    refreshIntervalMs = refreshIntervalS().takeIf { it > 0 }?.let { it * MILLIS_PER_SECOND },
 )

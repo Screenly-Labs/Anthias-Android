@@ -15,7 +15,8 @@ val displayPowerSpec = EndpointSpec(
     method = "post",
     operation = Operation(
         summary = "Set display power (on, off)",
-        description = "Android apps can't switch an HDMI display through CEC, so this answers 503, as Anthias does without a CEC adapter.",
+        description = "Android apps can't switch an HDMI display through CEC, " +
+            "so this answers 503, as Anthias does without a CEC adapter.",
         operationId = "setDisplayPower",
         tags = listOf("device"),
         parameters = listOf(pathParam("state")),

@@ -1,10 +1,14 @@
 package io.screenly.anthias.android.backend.database.migrations
 
 import android.content.ContentValues
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.screenly.anthias.android.backend.models.ALL_DAYS
 import io.screenly.anthias.android.backend.models.FOREVER_MS
+import io.screenly.anthias.android.backend.models.ISO_DAYS
+import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
 import io.screenly.anthias.android.backend.models.normalizeTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,6 +37,19 @@ import kotlin.math.roundToLong
 object Migration1To2 : Migration(1, 2) {
 
     override fun migrate(db: SupportSQLiteDatabase) {
+        createTable(db)
+        db.query(
+            "SELECT asset_id, name, uri, mimetype, start_date, end_date, duration, " +
+                "default_duration_ms, is_enabled, nocache, play_order, play_days, " +
+                "play_time_from, play_time_to, refresh_interval_s, width, height FROM assets"
+        ).use { c ->
+            while (c.moveToNext()) db.insert("assets_new", SQLiteDatabase.CONFLICT_REPLACE, v2Values(c))
+        }
+        db.execSQL("DROP TABLE `assets`")
+        db.execSQL("ALTER TABLE `assets_new` RENAME TO `assets`")
+    }
+
+    private fun createTable(db: SupportSQLiteDatabase) {
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS `assets_new` (
@@ -59,55 +76,43 @@ object Migration1To2 : Migration(1, 2) {
             )
             """.trimIndent()
         )
+    }
 
-        db.query(
-            "SELECT asset_id, name, uri, mimetype, start_date, end_date, duration, " +
-                "default_duration_ms, is_enabled, nocache, play_order, play_days, " +
-                "play_time_from, play_time_to, refresh_interval_s, width, height FROM assets"
-        ).use { c ->
-            while (c.moveToNext()) {
-                val id = c.getString(0)
-                val uri = c.getStringOrNull(2) ?: ""
-                val oldMime = c.getStringOrNull(3)
-                val durationMs = c.getLongOrNull(6) ?: c.getLong(7)
-                var from = c.getStringOrNull(12)?.let(::normalizeTime)
-                var to = c.getStringOrNull(13)?.let(::normalizeTime)
-                if (from != null && to == null) to = "23:59:59"
-                if (to != null && from == null) from = "00:00:00"
+    /** One v1 row (the columns selected in [migrate], read by name) as a v2 row. */
+    private fun v2Values(c: Cursor): ContentValues {
+        val id = c.getString(c.getColumnIndexOrThrow("asset_id"))
+        val uri = c.stringOrNull("uri") ?: ""
+        val durationMs = c.longOrNull("duration") ?: c.getLong(c.getColumnIndexOrThrow("default_duration_ms"))
+        var from = c.stringOrNull("play_time_from")?.let(::normalizeTime)
+        var to = c.stringOrNull("play_time_to")?.let(::normalizeTime)
+        if (from != null && to == null) to = "23:59:59"
+        if (to != null && from == null) from = "00:00:00"
 
-                val metadata = buildJsonObject {
-                    c.getLongOrNull(14)?.let { put("refresh_interval_s", JsonPrimitive(it)) }
-                    c.getLongOrNull(15)?.let { put("width", JsonPrimitive(it)) }
-                    c.getLongOrNull(16)?.let { put("height", JsonPrimitive(it)) }
-                }
-
-                val values = ContentValues().apply {
-                    put("asset_id", id)
-                    put("name", c.getStringOrNull(1) ?: uri.substringAfterLast('/').ifBlank { id })
-                    put("uri", uri)
-                    put("mimetype", coarseMimetype(oldMime))
-                    put("start_date", c.getLongOrNull(4) ?: 0L)
-                    put("end_date", c.getLongOrNull(5) ?: FOREVER_MS)
-                    put("duration", (durationMs / 1000.0).roundToLong())
-                    put("is_enabled", c.getInt(8))
-                    put("nocache", c.getInt(9))
-                    put("play_order", c.getInt(10))
-                    put("skip_asset_check", 0)
-                    put("skip_ssl_verify", 0)
-                    put("is_processing", 0)
-                    put("play_days", migratePlayDays(c.getStringOrNull(11)))
-                    put("play_time_from", from)
-                    put("play_time_to", to)
-                    put("is_reachable", 1)
-                    putNull("last_reachability_check")
-                    put("metadata", metadata.toString())
-                }
-                db.insert("assets_new", SQLiteDatabase.CONFLICT_REPLACE, values)
+        val metadata = buildJsonObject {
+            for (key in listOf("refresh_interval_s", "width", "height")) {
+                c.longOrNull(key)?.let { put(key, JsonPrimitive(it)) }
             }
         }
 
-        db.execSQL("DROP TABLE `assets`")
-        db.execSQL("ALTER TABLE `assets_new` RENAME TO `assets`")
+        return ContentValues().apply {
+            put("asset_id", id)
+            put("name", c.stringOrNull("name") ?: uri.substringAfterLast('/').ifBlank { id })
+            put("uri", uri)
+            put("mimetype", coarseMimetype(c.stringOrNull("mimetype")))
+            put("start_date", c.longOrNull("start_date") ?: 0L)
+            put("end_date", c.longOrNull("end_date") ?: FOREVER_MS)
+            put("duration", (durationMs.toDouble() / MILLIS_PER_SECOND).roundToLong())
+            for (key in listOf("is_enabled", "nocache", "play_order")) put(key, c.getInt(c.getColumnIndexOrThrow(key)))
+            put("skip_asset_check", 0)
+            put("skip_ssl_verify", 0)
+            put("is_processing", 0)
+            put("play_days", migratePlayDays(c.stringOrNull("play_days")))
+            put("play_time_from", from)
+            put("play_time_to", to)
+            put("is_reachable", 1)
+            putNull("last_reachability_check")
+            put("metadata", metadata.toString())
+        }
     }
 
     internal fun coarseMimetype(old: String?): String = when {
@@ -122,10 +127,13 @@ object Migration1To2 : Migration(1, 2) {
     internal fun migratePlayDays(old: String?): String {
         val days = runCatching {
             Json.parseToJsonElement(old ?: "null").jsonArray.map { it.jsonPrimitive.int + 1 }
-        }.getOrNull()?.filter { it in 1..7 }?.distinct()?.sorted()
-        return (if (days.isNullOrEmpty()) (1..7).toList() else days).joinToString(",", "[", "]")
+        }.getOrNull()?.filter { it in ISO_DAYS }?.distinct()?.sorted()
+        return (if (days.isNullOrEmpty()) ALL_DAYS else days).joinToString(",", "[", "]")
     }
 
-    private fun android.database.Cursor.getStringOrNull(i: Int): String? = if (isNull(i)) null else getString(i)
-    private fun android.database.Cursor.getLongOrNull(i: Int): Long? = if (isNull(i)) null else getLong(i)
+    private fun Cursor.stringOrNull(column: String): String? =
+        getColumnIndexOrThrow(column).let { if (isNull(it)) null else getString(it) }
+
+    private fun Cursor.longOrNull(column: String): Long? =
+        getColumnIndexOrThrow(column).let { if (isNull(it)) null else getLong(it) }
 }
