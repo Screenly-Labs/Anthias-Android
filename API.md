@@ -20,7 +20,6 @@ Bodies are JSON. Errors use Anthias's shapes:
 
 | | |
 |---|---|
-| Authentication | None on port 8000 yet: the API is open on the local network, as on Anthias with authentication off. Turning it on (`auth_backend`) is refused. |
 | `POST /display/{on,off}` | `503` (no HDMI-CEC), as on Anthias without a CEC adapter. |
 | `POST /reboot` | Works when the app is the device owner (see README), `503` otherwise. |
 | `youtube_asset` | Refused. A remote video URL is played directly rather than downloaded. |
@@ -28,7 +27,7 @@ Bodies are JSON. Errors use Anthias's shapes:
 | `custom_headers` | Sent with the request for a web page (and each refresh), as Anthias does; not with its scripts and images. |
 | Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval` is Android's own. |
 | `GET /info` | `under_voltage` and `storage` report `supported: false`; `loadavg` is `null` where Android hides it. The Android details are under `android`. |
-| Authentication | None on port 8000 yet. Port 8443 (management) needs the controller's token, and its client certificate once approved. |
+| Authentication | Optional, as on Anthias: with sign-in on, port 8000 needs a session cookie (`/api/v2/auth/login`) or HTTP Basic. Port 8443 (management) needs the controller's token, and its client certificate once approved. API tokens aren't available. |
 | Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`. |
 
 Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnail`, `GET /assets/{id}/media`, `/app/*`.
@@ -239,6 +238,26 @@ Reboots the device through `DevicePolicyManager`. Needs the app to be the device
 
 ---
 
+## Sign-in
+
+Turned on and off with `PATCH /device_settings`, using Anthias's fields:
+
+```json
+{ "auth_backend": "auth_basic", "username": "operator", "password": "…", "password_2": "…" }
+```
+
+Changing the username or password, or turning sign-in off (`"auth_backend": ""`), also needs `"current_password"`. A password must be at least 8 characters, not only digits and not the username. `GET /device_settings` reports `auth_backend` and `username`.
+
+With sign-in on, everything under `/api/` (except `/api/v2/auth/...`) and the `/ws` live updates answer **401** without credentials: either the session cookie or `Authorization: Basic …`. The UI's own files stay public; the UI shows its sign-in form.
+
+| Call | |
+|---|---|
+| `GET /api/v2/auth/status` | `{enabled, authenticated, username}` (Android) |
+| `POST /api/v2/auth/login` | `{username, password}` → sets the `anthias_session` cookie. **401** wrong credentials, **429** after 5 failures in a row (for a minute). (Android) |
+| `POST /api/v2/auth/logout` | Ends the session. (Android) |
+
+---
+
 ## Multi-screen management
 
 ### Port 8443 (the controller)
@@ -265,7 +284,7 @@ While managed, port 8000's `/api/...` answers **403** except `/api/v2/management
 
 ### `POST /api/v2/management/join` (Android)
 
-`{"join_info": "anthias-join:…", "screen_host": "192.168.1.20"}` (`screen_host` optional). Asks the controller to add this screen; the controller calls back on port 8443 before it answers. **200** with the state, or **400** with the reason (wrong or expired join information, certificate mismatch, controller unreachable).
+`{"join_info": "anthias-join:…", "screen_host": "192.168.1.20"}` (`screen_host` optional). Needs sign-in to be on, as on Anthias. Asks the controller to add this screen; the controller calls back on port 8443 before it answers. **200** with the state, or **400** with the reason (wrong or expired join information, certificate mismatch, controller unreachable).
 
 ### `POST /api/v2/management/leave` (Android)
 

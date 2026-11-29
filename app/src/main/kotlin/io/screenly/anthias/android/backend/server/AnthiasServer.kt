@@ -21,6 +21,7 @@ import io.screenly.anthias.android.backend.plugins.configureStatusPages
 import io.screenly.anthias.android.backend.plugins.configureWebSockets
 import io.screenly.anthias.android.backend.services.AppService
 import io.screenly.anthias.android.backend.services.AssetService
+import io.screenly.anthias.android.backend.services.AuthService
 import io.screenly.anthias.android.backend.services.DeviceControlService
 import io.screenly.anthias.android.backend.services.DeviceInfoService
 import io.screenly.anthias.android.backend.services.DeviceSettingsService
@@ -59,14 +60,18 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Tr
         thumbnailService = thumbnailService,
         assetDir = filesDir,
     )
-    val deviceSettingsService = DeviceSettingsService(db.deviceSettingsDao()).also { it.initialize() }
+    val authService = AuthService.get(context)
+    val deviceSettingsService = DeviceSettingsService(db.deviceSettingsDao(), authService).also { it.initialize() }
     val appService = AppService(context)
     val updateCheckService = UpdateCheckService(context)
     val infoService = InfoService(context, filesDir, DeviceInfoService(context), updateCheckService)
     val deviceControlService = DeviceControlService(context)
     val managementService = ManagementService(
-        ManagementStore(context)
-    ) { deviceSettingsService.getSettings().playerName }
+        ManagementStore(context),
+        deviceName = { deviceSettingsService.getSettings().playerName },
+        authEnabled = { authService.enabled },
+    )
+    deviceSettingsService.managementActive = { managementService.listenerNeeded }
     val management = Management(
         service = managementService,
         m2m = M2MServer(managementService, SERVER_PORT),
@@ -82,6 +87,7 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Tr
         app = appService,
         updateCheck = updateCheckService,
         management = management,
+        auth = authService,
     )
     val server = embeddedServer(CIO, port = SERVER_PORT, host = "0.0.0.0") {
         module(services, filesDir, context.assets)
@@ -95,6 +101,6 @@ fun Application.module(services: Services, filesDir: String, assetManager: Asset
     configureCORS()
     configureStatusPages()
     configureHTTP()
-    configureManagementGate(services.management.service, services.management.m2m)
+    configureManagementGate(services.management.service, services.management.m2m, services.auth)
     configureRouting(services, filesDir, assetManager)
 }

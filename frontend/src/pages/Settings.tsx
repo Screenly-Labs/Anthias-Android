@@ -6,6 +6,7 @@ import { UnsavedChangesModal } from '../components/UnsavedChangesModal'
 import { useToastStore } from '../store/toastStore'
 import type { DeviceSettings, DeviceSettingsPatch } from '../types'
 import { ManagementSection } from '../components/ManagementSection'
+import { AuthSection } from '../components/AuthSection'
 
 export default function Settings() {
   usePageTitle('Settings')
@@ -201,7 +202,7 @@ export default function Settings() {
         </div>
       )}
     </form>
-    <div className='mt-5'><ManagementSection /></div>
+    <div className='mt-5 flex flex-col gap-5'><AuthSection /><ManagementSection /></div>
     </>
   )
 }

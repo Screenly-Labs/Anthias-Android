@@ -193,7 +193,23 @@ It is the same protocol as Anthias's own screens, built on Android's own securit
 
 Not supported on Android: display on/off (no HDMI-CEC for apps); under-voltage and SD-card health are reported as unsupported. Reboot needs device-owner setup (below).
 
-> **Security note:** unlike Anthias, this app has no sign-in yet, so its web UI and API on port 8000 are open to the local network. Anyone on the network can join the screen to a controller or make it leave. Once managed, port 8000 refuses API changes.
+Joining needs **sign-in** turned on (below), as on Anthias: otherwise anyone on the network could join the screen to a controller or make it leave.
+
+---
+
+## Sign-in
+
+**Settings → Authentication → Require sign-in** protects the web UI and the API on port 8000 with a username and password, like Anthias's basic authentication. Browsers sign in once and get a session cookie (HttpOnly, SameSite=Strict, 14 days, cleared when the app restarts); API clients send HTTP Basic credentials, e.g. `curl -u operator:… http://<device>:8000/api/v2/assets`. Changing or turning off sign-in needs the current password. Five wrong passwords in a row lock sign-in for a minute.
+
+The password is stored as a PBKDF2-SHA256 hash in Django's format, using the platform's own crypto, in the app's private storage. The same fields as Anthias's device settings drive it (`auth_backend`, `username`, `password`, `password_2`, `current_password`), so scripts that set up Anthias work here too.
+
+Forgotten the password? Turn sign-in off over adb (only the adb shell may send this; it needs `android.permission.DUMP`):
+
+```bash
+adb shell am broadcast -a io.screenly.anthias.android.RESET_AUTH -n io.screenly.anthias.android/.receiver.ResetAuthReceiver
+```
+
+Port 8443 is not affected: there the controller's token and certificate are the credentials.
 
 ---
 

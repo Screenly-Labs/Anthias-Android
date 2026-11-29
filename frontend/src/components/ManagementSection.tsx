@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { useToastStore } from '../store/toastStore'
 import { MANAGEMENT_KEY } from '../queries/management'
+import { AUTH_KEY } from '../queries/auth'
 
 
 /** Settings → Multi-screen management: join a controller, or wait for its approval. */
@@ -14,6 +15,7 @@ export function ManagementSection() {
   const [advanced, setAdvanced] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  const { data: auth } = useQuery({ queryKey: AUTH_KEY, queryFn: api.auth.status })
   const { data } = useQuery({
     queryKey: MANAGEMENT_KEY,
     queryFn: api.management.get,
@@ -74,6 +76,9 @@ export function ManagementSection() {
               onChange={e => setJoinInfo(e.target.value)}
               disabled={busy}
             />
+            {auth && !auth.enabled && (
+              <p className="form-hint" role="alert">Turn on <strong>Require sign-in</strong> above first: a controller can only manage a screen that needs a sign-in.</p>
+            )}
             <p className="form-hint">
               Paste the join information from the controller's <strong>Screens</strong> page. The controller must
               be able to reach this screen on port {data?.port ?? 8443}.

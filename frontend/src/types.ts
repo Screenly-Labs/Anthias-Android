@@ -55,6 +55,8 @@ export interface PlaybackError {
 }
 
 export interface DeviceSettings {
+  auth_backend: string
+  username: string
   player_name: string
   default_duration: number
   default_streaming_duration: number
@@ -143,4 +145,19 @@ export interface Management {
   check_code: string | null
   screen_fingerprint: string | null
   port: number
+}
+
+/** Sign-in (`/api/v2/auth/status`). `authenticated` is true when sign-in is off. */
+export interface AuthStatus {
+  enabled: boolean
+  authenticated: boolean
+  username: string
+}
+
+export interface AuthSettingsPatch {
+  auth_backend: '' | 'auth_basic'
+  username?: string
+  password?: string
+  password_2?: string
+  current_password?: string
 }

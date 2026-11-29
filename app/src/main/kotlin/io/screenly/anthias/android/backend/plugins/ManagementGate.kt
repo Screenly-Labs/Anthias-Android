@@ -11,6 +11,7 @@ import io.ktor.server.response.respond
 import io.ktor.util.AttributeKey
 import io.screenly.anthias.android.backend.management.M2MServer
 import io.screenly.anthias.android.backend.management.ManagementService
+import io.screenly.anthias.android.backend.services.AuthService
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.security.MessageDigest
@@ -33,7 +34,7 @@ fun ApplicationCall.viaController(): Boolean = attributes.getOrNull(ViaControlle
  *   except for the management status and Leave, like Anthias's
  *   managed-screen lockdown.
  */
-fun Application.configureManagementGate(service: ManagementService, m2m: M2MServer) {
+fun Application.configureManagementGate(service: ManagementService, m2m: M2MServer, auth: AuthService) {
     install(
         createApplicationPlugin("ManagementGate") {
             onCall { call ->
@@ -49,6 +50,17 @@ fun Application.configureManagementGate(service: ManagementService, m2m: M2MServ
                     }
                     call.attributes.put(ViaController, true)
                     return@onCall
+                }
+                // Sign-in (Anthias's auth_basic): the UI's files are public, its API and live updates are not.
+                val protected = (path.startsWith("/api/") && !path.startsWith("/api/v2/auth/")) || path == "/ws"
+                if (auth.enabled && protected &&
+                    !auth.isValidSession(call.request.cookies[AuthService.SESSION_COOKIE]) &&
+                    !auth.isValidBasic(call.request.header("Authorization"))
+                ) {
+                    return@onCall call.respond(
+                        HttpStatusCode.Unauthorized,
+                        detail("Authentication credentials were not provided.")
+                    )
                 }
                 if (path.startsWith("/api/v2/pairing")) {
                     return@onCall call.respond(HttpStatusCode.NotFound, detail("Not available on this port."))

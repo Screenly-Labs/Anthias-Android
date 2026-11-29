@@ -2,6 +2,7 @@ package io.screenly.anthias.android.backend.server
 
 import io.screenly.anthias.android.backend.services.AppService
 import io.screenly.anthias.android.backend.services.AssetService
+import io.screenly.anthias.android.backend.services.AuthService
 import io.screenly.anthias.android.backend.services.DeviceControlService
 import io.screenly.anthias.android.backend.services.DeviceSettingsService
 import io.screenly.anthias.android.backend.services.InfoService
@@ -18,4 +19,5 @@ data class Services(
     val app: AppService,
     val updateCheck: UpdateCheckService,
     val management: Management,
+    val auth: AuthService,
 )

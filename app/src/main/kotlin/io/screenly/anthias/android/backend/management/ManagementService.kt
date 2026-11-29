@@ -34,6 +34,7 @@ import javax.net.ssl.SSLException
 class ManagementService(
     private val store: ManagementStore,
     private val deviceName: () -> String,
+    private val authEnabled: () -> Boolean,
 ) {
     /** Called when the state changes, so the 8443 listener and the status connection follow it. */
     var onChange: (ManagementStore.State) -> Unit = {}
@@ -116,6 +117,11 @@ class ManagementService(
     }
 
     suspend fun join(snippet: String, screenHost: String): JsonObject = withContext(Dispatchers.IO) {
+        if (!authEnabled()) {
+            throw bad(
+                "Turn on authentication before joining a controller. While authentication is off the API is open to anyone on the network, so a controller token would not protect it."
+            )
+        }
         if (state == ManagementStore.State.APPROVED) {
             throw bad("This screen is already managed by ${store.controllerName}. Leave management first.")
         }
