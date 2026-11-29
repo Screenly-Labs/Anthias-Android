@@ -5,29 +5,33 @@ const MIN_VISIBLE_MS = 1_000
 
 export function ReconnectingModal() {
   const { status, retries } = useSocketStore()
-  const [visible, setVisible] = useState(status !== 'connected')
-  const shownAtRef = useRef<number | null>(status !== 'connected' ? Date.now() : null)
-  const timerRef = useRef<number | null>(null)
+  const connected = status === 'connected'
+  const [hidden, setHidden] = useState(connected)
+  const [prevConnected, setPrevConnected] = useState(connected)
+  const shownAtRef = useRef<number | null>(null)
 
+  // Show the modal as soon as the connection drops
+  if (connected !== prevConnected) {
+    setPrevConnected(connected)
+    if (!connected) setHidden(false)
+  }
+
+  // Once reconnected, keep it up until it has been visible for MIN_VISIBLE_MS, so it doesn't just flash
   useEffect(() => {
-    if (timerRef.current) window.clearTimeout(timerRef.current)
-
-    if (status !== 'connected') {
-      if (!shownAtRef.current) shownAtRef.current = Date.now()
-      setVisible(true)
-    } else {
-      const elapsed = shownAtRef.current ? Date.now() - shownAtRef.current : MIN_VISIBLE_MS
-      const remaining = Math.max(0, MIN_VISIBLE_MS - elapsed)
-      timerRef.current = window.setTimeout(() => {
-        setVisible(false)
-        shownAtRef.current = null
-      }, remaining)
+    if (!connected) {
+      shownAtRef.current ??= Date.now()
+      return
     }
+    const shownAt = shownAtRef.current
+    const remaining = shownAt === null ? 0 : Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt))
+    const timer = window.setTimeout(() => {
+      setHidden(true)
+      shownAtRef.current = null
+    }, remaining)
+    return () => window.clearTimeout(timer)
+  }, [connected])
 
-    return () => { if (timerRef.current) window.clearTimeout(timerRef.current) }
-  }, [status])
-
-  if (!visible) return null
+  if (hidden) return null
 
   return (
     <div className="modal-overlay" style={{ zIndex: 9999 }}>

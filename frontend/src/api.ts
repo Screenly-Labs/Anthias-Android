@@ -64,7 +64,7 @@ export const api = {
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
               resolve(JSON.parse(xhr.responseText))
-            } catch (e) {
+            } catch {
               reject(new Error('Invalid JSON response'))
             }
           } else {
@@ -77,7 +77,7 @@ export const api = {
 
         xhr.open('POST', `${config.apiBase}/assets/file`)
         xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
-        xhr.setRequestHeader('X-File-Name', file.name.replace(/[\r\n\x00-\x1f]/g, '_'))
+        xhr.setRequestHeader('X-File-Name', file.name.replace(/\p{Cc}/gu, '_'))
         xhr.send(file)
       })
     },

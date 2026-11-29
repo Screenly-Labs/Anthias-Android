@@ -179,7 +179,7 @@ class AssetService(
     }
 }
 
-private fun AssetEntity.toDomain(): Asset {
+internal fun AssetEntity.toDomain(): Asset {
     val days: List<Int>? = playDays?.let {
         try { json.decodeFromString(it) } catch (_: Exception) { null }
     }
@@ -194,7 +194,7 @@ private fun AssetEntity.toDomain(): Asset {
     )
 }
 
-private fun Asset.toResponse() = AssetResponse(
+internal fun Asset.toResponse() = AssetResponse(
     assetId = assetId, name = name, uri = uri, mimetype = mimetype,
     startDate = startDate?.let { Instant.ofEpochMilli(it).toString() },
     endDate = endDate?.let { Instant.ofEpochMilli(it).toString() },
