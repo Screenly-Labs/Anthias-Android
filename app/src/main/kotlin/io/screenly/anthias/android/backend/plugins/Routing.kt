@@ -34,6 +34,8 @@ import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchRout
 import io.screenly.anthias.android.backend.routes.device.displayPowerRoute
 import io.screenly.anthias.android.backend.routes.device.infoRoute
 import io.screenly.anthias.android.backend.routes.device.rebootRoute
+import io.screenly.anthias.android.backend.routes.management.managementRoutes
+import io.screenly.anthias.android.backend.routes.management.pairingRoutes
 import io.screenly.anthias.android.backend.routes.openApiSpecRoute
 import io.screenly.anthias.android.backend.server.Services
 import io.screenly.anthias.android.backend.services.WebSocketService
@@ -92,6 +94,8 @@ fun Application.configureRouting(services: Services, filesDir: String, assetMana
             infoRoute(services.info)
             rebootRoute(services.deviceControl)
             displayPowerRoute()
+            managementRoutes(services.management.service)
+            pairingRoutes(services.management.service)
             openApiSpecRoute()
         }
 

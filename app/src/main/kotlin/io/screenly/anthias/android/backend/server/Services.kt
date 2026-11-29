@@ -17,4 +17,5 @@ data class Services(
     val deviceControl: DeviceControlService,
     val app: AppService,
     val updateCheck: UpdateCheckService,
+    val management: Management,
 )

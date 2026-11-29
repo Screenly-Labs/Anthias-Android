@@ -2,13 +2,19 @@ package io.screenly.anthias.android.backend.server
 
 import android.content.Context
 import android.content.res.AssetManager
+import android.util.Log
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.screenly.anthias.android.backend.database.AppDatabase
+import io.screenly.anthias.android.backend.management.ControllerPush
+import io.screenly.anthias.android.backend.management.M2MServer
+import io.screenly.anthias.android.backend.management.ManagementService
+import io.screenly.anthias.android.backend.management.ManagementStore
 import io.screenly.anthias.android.backend.plugins.configureCORS
 import io.screenly.anthias.android.backend.plugins.configureHTTP
+import io.screenly.anthias.android.backend.plugins.configureManagementGate
 import io.screenly.anthias.android.backend.plugins.configureRouting
 import io.screenly.anthias.android.backend.plugins.configureSerialization
 import io.screenly.anthias.android.backend.plugins.configureStatusPages
@@ -21,10 +27,28 @@ import io.screenly.anthias.android.backend.services.DeviceSettingsService
 import io.screenly.anthias.android.backend.services.InfoService
 import io.screenly.anthias.android.backend.services.ThumbnailService
 import io.screenly.anthias.android.backend.services.UpdateCheckService
+import kotlinx.coroutines.CoroutineScope
 
 const val SERVER_PORT = 8000
 
-suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Pair<EmbeddedServer<*, *>, UpdateCheckService> {
+/** Multi-screen management: the service, port 8443 and the status connection to the controller. */
+class Management(
+    val service: ManagementService,
+    val m2m: M2MServer,
+    val push: ControllerPush,
+) {
+    /** Opens or closes port 8443 and the status connection to match the state. */
+    fun sync(scope: CoroutineScope) {
+        try {
+            if (service.listenerNeeded) m2m.start() else m2m.stop()
+        } catch (e: Exception) {
+            Log.e("Management", "Could not open port ${ManagementService.M2M_PORT}", e)
+        }
+        if (service.isManaged) push.start(scope) else push.stop()
+    }
+}
+
+suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Triple<EmbeddedServer<*, *>, UpdateCheckService, Management> {
     val thumbnailService = ThumbnailService(filesDir)
     val assetService = AssetService(
         dao = db.assetDao(),
@@ -37,6 +61,14 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Pa
     val updateCheckService = UpdateCheckService(context)
     val infoService = InfoService(context, filesDir, DeviceInfoService(context), updateCheckService)
     val deviceControlService = DeviceControlService(context)
+    val managementService = ManagementService(
+        ManagementStore(context)
+    ) { deviceSettingsService.getSettings().playerName }
+    val management = Management(
+        service = managementService,
+        m2m = M2MServer(managementService, SERVER_PORT),
+        push = ControllerPush(managementService, infoService::health, infoService::warnings),
+    )
 
     val services = Services(
         assets = assetService,
@@ -46,11 +78,12 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Pa
         deviceControl = deviceControlService,
         app = appService,
         updateCheck = updateCheckService,
+        management = management,
     )
     val server = embeddedServer(CIO, port = SERVER_PORT, host = "0.0.0.0") {
         module(services, filesDir, context.assets)
     }
-    return Pair(server, updateCheckService)
+    return Triple(server, updateCheckService, management)
 }
 
 fun Application.module(services: Services, filesDir: String, assetManager: AssetManager) {
@@ -59,5 +92,6 @@ fun Application.module(services: Services, filesDir: String, assetManager: Asset
     configureCORS()
     configureStatusPages()
     configureHTTP()
+    configureManagementGate(services.management.service, services.management.m2m)
     configureRouting(services, filesDir, assetManager)
 }

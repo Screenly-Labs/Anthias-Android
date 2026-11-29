@@ -1,4 +1,4 @@
-import type { Asset, AssetCreate, AssetUpdate, DeviceSettings, DeviceSettingsPatch, FileAssetResponse, Info, PlaybackError, UpdateInfo } from './types'
+import type { Asset, AssetCreate, AssetUpdate, DeviceSettings, DeviceSettingsPatch, FileAssetResponse, Info, Management, PlaybackError, UpdateInfo } from './types'
 
 /** Upload piece size; the same as Anthias's controller uses. */
 const CHUNK_SIZE = 8 * 1024 * 1024
@@ -119,5 +119,15 @@ export const api = {
         body: JSON.stringify(data),
       }),
     getInfo: () => request<Info>(`${config.apiBase}/info`),
+  },
+
+  management: {
+    get: () => request<Management>(`${config.apiBase}/management`),
+    join: (joinInfo: string, screenHost: string) =>
+      request<Management>(`${config.apiBase}/management/join`, {
+        method: 'POST',
+        body: JSON.stringify({ join_info: joinInfo, screen_host: screenHost }),
+      }),
+    leave: () => request<Management>(`${config.apiBase}/management/leave`, { method: 'POST' }),
   },
 }

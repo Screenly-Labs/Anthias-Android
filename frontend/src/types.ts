@@ -133,3 +133,14 @@ export interface Toast {
   message: string
   kind: ToastKind
 }
+
+/** Multi-screen management (`/api/v2/management`). */
+export interface Management {
+  state: 'none' | 'pending' | 'approved'
+  managed: boolean
+  controller_name: string | null
+  controller_url: string | null
+  check_code: string | null
+  screen_fingerprint: string | null
+  port: number
+}

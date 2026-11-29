@@ -1,5 +1,6 @@
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { ManagedGate } from './components/ManagedGate'
 import { SocketInit } from './components/SocketInit'
 import Home from './pages/Home'
 import Settings from './pages/Settings'
@@ -9,12 +10,12 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: (
-      <>
+      <ManagedGate>
         <SocketInit />
         <Layout>
           <Outlet />
         </Layout>
-      </>
+      </ManagedGate>
     ),
     children: [
       { index: true, element: <Home /> },

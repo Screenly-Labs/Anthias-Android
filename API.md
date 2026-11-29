@@ -20,7 +20,7 @@ Bodies are JSON. Errors use Anthias's shapes:
 
 | | |
 |---|---|
-| Authentication | None yet: the API is open on the local network, as on Anthias with authentication off. Turning it on (`auth_backend`) is refused. |
+| Authentication | None on port 8000 yet: the API is open on the local network, as on Anthias with authentication off. Turning it on (`auth_backend`) is refused. |
 | `POST /display/{on,off}` | `503` (no HDMI-CEC), as on Anthias without a CEC adapter. |
 | `POST /reboot` | Works when the app is the device owner (see README), `503` otherwise. |
 | `youtube_asset` | Refused. A remote video URL is played directly rather than downloaded. |
@@ -28,7 +28,8 @@ Bodies are JSON. Errors use Anthias's shapes:
 | `custom_headers` | Sent with the request for a web page (and each refresh), as Anthias does; not with its scripts and images. |
 | Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval` is Android's own. |
 | `GET /info` | `under_voltage` and `storage` report `supported: false`; `loadavg` is `null` where Android hides it. The Android details are under `android`. |
-| Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`, pairing. |
+| Authentication | None on port 8000 yet. Port 8443 (management) needs the controller's token, and its client certificate once approved. |
+| Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`. |
 
 Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnail`, `GET /assets/{id}/media`, `/app/*`.
 
@@ -235,6 +236,40 @@ Reboots the device through `DevicePolicyManager`. Needs the app to be the device
 ### `POST /display/{state}`
 
 `on` or `off`. **Response** `503 {"message": "No HDMI-CEC control available on this device."}`.
+
+---
+
+## Multi-screen management
+
+### Port 8443 (the controller)
+
+While the screen is joining, waiting for approval or managed, it listens on **port 8443** with its identity certificate, as Anthias does. A controller calls the same `/api/v2` endpoints there with `Authorization: Bearer <token>` (the token the screen gave it when joining); once approved, the TLS handshake also requires the controller's client certificate. Endpoints only served there:
+
+| Call | Purpose |
+|---|---|
+| `POST /api/v2/pairing/certificate` | The approval: `{certificate, ca_certificate, crl, controller_name, controller_certificate}`. Later also certificate renewals. **204**. |
+| `DELETE /api/v2/pairing` | The controller removes this screen, or rejects its request. **204**; the screen leaves management. |
+| `GET /api/v2/pairing` | `{managed, controller_name}` |
+
+While managed, port 8000's `/api/...` answers **403** except `/api/v2/management`.
+
+### `GET /api/v2/management` (Android)
+
+```json
+{ "state": "pending", "managed": false, "controller_name": "Lobby controller",
+  "controller_url": "https://192.168.1.10/screens/", "check_code": "K7QX-4MRA-2ZTD",
+  "screen_fingerprint": "66475c87…", "port": 8443 }
+```
+
+`state` is `none`, `pending` (waiting for approval; compare `check_code` with the one on the controller) or `approved`.
+
+### `POST /api/v2/management/join` (Android)
+
+`{"join_info": "anthias-join:…", "screen_host": "192.168.1.20"}` (`screen_host` optional). Asks the controller to add this screen; the controller calls back on port 8443 before it answers. **200** with the state, or **400** with the reason (wrong or expired join information, certificate mismatch, controller unreachable).
+
+### `POST /api/v2/management/leave` (Android)
+
+Withdraws a request or leaves management: forgets the controller's token and certificates and closes port 8443. **200** with the state.
 
 ---
 

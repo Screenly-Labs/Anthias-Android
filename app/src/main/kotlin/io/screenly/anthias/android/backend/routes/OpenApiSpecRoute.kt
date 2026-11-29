@@ -33,6 +33,11 @@ import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchSpec
 import io.screenly.anthias.android.backend.routes.device.displayPowerSpec
 import io.screenly.anthias.android.backend.routes.device.infoSpec
 import io.screenly.anthias.android.backend.routes.device.rebootSpec
+import io.screenly.anthias.android.backend.routes.management.managementJoinSpec
+import io.screenly.anthias.android.backend.routes.management.managementLeaveSpec
+import io.screenly.anthias.android.backend.routes.management.managementStatusSpec
+import io.screenly.anthias.android.backend.routes.management.pairingCertificateSpec
+import io.screenly.anthias.android.backend.routes.management.pairingSpec
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -44,6 +49,8 @@ private val allSpecs = listOf(
     // Android extensions
     assetMediaSpec, assetThumbnailSpec, assetsErrorsSpec,
     appRestartSpec, appBringToFrontSpec, appUpdateCheckSpec,
+    // Multi-screen management
+    managementStatusSpec, managementJoinSpec, managementLeaveSpec, pairingCertificateSpec, pairingSpec,
 )
 
 private fun objectSchema(vararg properties: Pair<String, JsonElement>): JsonElement =
@@ -193,6 +200,19 @@ private val componentSchemas: Map<String, JsonElement> = buildMap {
         )
     )
     put("Message", objectSchema("message" to stringSchema()))
+    put(
+        "Management",
+        objectSchema(
+            "state" to stringSchema(),
+            "managed" to boolSchema(),
+            "controller_name" to stringSchema(),
+            "controller_url" to stringSchema(),
+            "check_code" to stringSchema(),
+            "screen_fingerprint" to stringSchema(),
+            "port" to intSchema(),
+        )
+    )
+    put("ManagementJoin", objectSchema("join_info" to stringSchema(), "screen_host" to stringSchema()))
     put(
         "Info",
         objectSchema(

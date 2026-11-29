@@ -5,6 +5,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 import { UnsavedChangesModal } from '../components/UnsavedChangesModal'
 import { useToastStore } from '../store/toastStore'
 import type { DeviceSettings, DeviceSettingsPatch } from '../types'
+import { ManagementSection } from '../components/ManagementSection'
 
 export default function Settings() {
   usePageTitle('Settings')
@@ -86,6 +87,7 @@ export default function Settings() {
   }
 
   return (
+    <>
     <form onSubmit={handleSubmit} className='flex flex-col gap-5'>
       {blocker.state === 'blocked' && (
         <UnsavedChangesModal onLeave={() => blocker.proceed()} onStay={() => blocker.reset()} />
@@ -199,5 +201,7 @@ export default function Settings() {
         </div>
       )}
     </form>
+    <div className='mt-5'><ManagementSection /></div>
+    </>
   )
 }

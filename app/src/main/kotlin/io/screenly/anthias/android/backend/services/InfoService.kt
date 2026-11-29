@@ -100,6 +100,14 @@ class InfoService(
         )
     }
 
+    /** The warnings a controller shows (`controller/health.py problems`): low disk and low memory. */
+    fun warnings(): Set<String> = buildSet {
+        if (StatFs(File(assetDir).path).availableBytes < 1L shl 30) add("low_disk")
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mem = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+        if (mem.availMem < 64L shl 20) add("low_memory")
+    }
+
     /** Apps can't read /proc/loadavg on most Android versions; null then. */
     private fun loadAvg15(): Double? = runCatching {
         File("/proc/loadavg").readText().trim().split(' ')[2].toDouble()

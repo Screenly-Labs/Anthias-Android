@@ -2,7 +2,7 @@
 
 A self-contained Android digital signage player. The app runs a full HTTP server on-device (port 8000) that serves a built-in React management UI and a REST API. Content is played fullscreen using the [Gapless](https://github.com/Screenly-Labs/gapless) library with seamless, black-frame-free transitions between video, image, and web assets.
 
-> **Anthias API:** The app serves the same `/api/v2` and asset model as [Screenly/Anthias](https://github.com/Screenly/Anthias), so tools and scripts written for Anthias work against an Android screen too. [API.md](API.md) lists the differences. Being managed by an Anthias multi-screen controller (pairing over port 8443) is the next step and not in this build yet.
+> **Anthias API:** The app serves the same `/api/v2` and asset model as [Screenly/Anthias](https://github.com/Screenly/Anthias), so tools and scripts written for Anthias work against an Android screen too, and an Anthias [multi-screen controller](https://anthias.screenly.io/docs/multi-screen/) can manage it like any other screen. [API.md](API.md) lists the differences.
 
 ---
 
@@ -172,6 +172,28 @@ Both scripts download pinned, checksummed releases into `~/.cache`.
 - **Player** — gapless plays what it is told; the app owns the schedule. `PlaybackScheduler` picks each next asset with `Playlist` (Anthias's order, shuffle and day/time rules), stages it while the current one plays, and cuts when the slot runs out or a video ends. `PlaybackControl` lets the API skip. Assets that fail to play after the library's retries are disabled and logged; ones that fail to load are skipped.
 - **Server** — runs as an Android foreground service (`ServerService`). If port 8000 is already in use, the UI shows a countdown and retries.
 - **Frontend** — served from `app/src/main/assets/www/`. All routes fall through to `index.html` for SPA navigation.
+
+---
+
+## Multi-screen management (joining an Anthias controller)
+
+An Android screen can join an Anthias controller and be managed from its **Screens** page like a Raspberry Pi: the controller publishes its playlist to it, shows its status and health, and can skip, reboot or remove it.
+
+1. On the controller, copy the join information (`anthias-join:…`) from **Screens**.
+2. On the screen, open the web UI → **Settings → Multi-screen management**, paste it and click **Join controller**. Under **Advanced** you can give the screen's address if the controller can't reach it at the address it connects from.
+3. The screen shows a check code. Approve the screen on the controller once the codes match.
+
+From then on the controller manages the screen on **port 8443**, which must be reachable from the controller. The screen's own web UI is replaced by a "Managed by …" page with a **Leave management** button.
+
+It is the same protocol as Anthias's own screens, built on Android's own security features:
+
+- **Device identity**: an ECDSA P-256 key generated in the **Android Keystore** (hardware-backed where available), which never leaves the device, with a self-signed certificate. It serves port 8443, signs the request for the controller-issued client certificate, and authenticates the screen to the controller.
+- **Port 8443**: the platform's TLS (`SSLServerSocket`). Before approval the controller's bearer token is the gate; after approval only a client certificate issued by the controller's CA, not on its revocation list and for the controller's pinned key, gets through.
+- **Status connection**: a WebSocket to the controller with the screen's client certificate and the controller pinned by fingerprint, carrying heartbeats, health, certificate renewals and revocation lists.
+
+Not supported on Android: display on/off (no HDMI-CEC for apps); under-voltage and SD-card health are reported as unsupported. Reboot needs device-owner setup (below).
+
+> **Security note:** unlike Anthias, this app has no sign-in yet, so its web UI and API on port 8000 are open to the local network. Anyone on the network can join the screen to a controller or make it leave. Once managed, port 8000 refuses API changes.
 
 ---
 

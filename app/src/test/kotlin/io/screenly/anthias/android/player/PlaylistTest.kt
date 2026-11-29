@@ -42,8 +42,12 @@ class PlaylistTest {
 
     @Test
     fun skipsAssetsOutsideTheirWindow() {
-        val p =
-            playlist(asset("a", 0), asset("monday", 1, days = "[1]"), asset("expired", 2, end = 1000), asset("d", 3))
+        val p = playlist(
+            asset("a", 0),
+            asset("monday", 1, days = "[1]"),
+            asset("expired", 2, end = 1000),
+            asset("d", 3)
+        )
         assertEquals("d", p.next("a", now)?.assetId)
         assertEquals("a", p.next("d", now)?.assetId)
     }
@@ -162,12 +166,11 @@ class PlaylistTest {
         // Monday only: the next chance is midnight.
         assertEquals(12 * 3_600_000L, playlist(asset("a", 0, days = "[1]")).msUntilNextChange(now))
         // The soonest wins; expired assets don't count.
-        val p =
-            playlist(
-                asset("a", 0, start = nowMs + 60_000),
-                asset("b", 1, start = nowMs + 5_000, end = 1000),
-                asset("c", 2, start = nowMs + 20_000)
-            )
+        val p = playlist(
+            asset("a", 0, start = nowMs + 60_000),
+            asset("b", 1, start = nowMs + 5_000, end = 1000),
+            asset("c", 2, start = nowMs + 20_000)
+        )
         assertEquals(20_000L, p.msUntilNextChange(now))
     }
 }
