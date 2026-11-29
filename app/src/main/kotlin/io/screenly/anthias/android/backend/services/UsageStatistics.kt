@@ -1,6 +1,7 @@
 package io.screenly.anthias.android.backend.services
 
 import android.content.Context
+import androidx.core.content.edit
 
 private const val PREFS_NAME = "anthias_telemetry"
 private const val PREF_OPT_OUT = "analytics_opt_out"
@@ -16,7 +17,7 @@ object UsageStatistics {
         prefs(context).getBoolean(PREF_OPT_OUT, false)
 
     fun setOptedOut(context: Context, optedOut: Boolean) {
-        prefs(context).edit().putBoolean(PREF_OPT_OUT, optedOut).apply()
+        prefs(context).edit { putBoolean(PREF_OPT_OUT, optedOut) }
     }
 
     private fun prefs(context: Context) =

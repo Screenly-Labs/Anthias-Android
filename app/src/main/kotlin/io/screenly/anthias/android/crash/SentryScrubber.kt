@@ -10,6 +10,8 @@ import io.sentry.protocol.User
  * addresses in messages, plus the request, user and server name.
  */
 object SentryScrubber {
+    /** Fewer colons than this is a time or a port, not an IPv6 address. */
+    private const val MIN_IPV6_COLONS = 3
 
     private val URL = Regex("""\b[a-zA-Z][a-zA-Z0-9+.\-]*:/{1,3}[^\s'"<>()\[\]{}]+""")
     private val EMAIL = Regex("""\b[\w.%+\-]+@[\w\-]+(?:\.[\w\-]+)+\b""")
@@ -33,7 +35,7 @@ object SentryScrubber {
             .replace(IPV4, "[ip]")
             .replace(IPV6) { m ->
                 val v = m.value
-                if (v.contains("::") || v.count { it == ':' } >= 3) "[ip]" else v
+                if (v.contains("::") || v.count { it == ':' } >= MIN_IPV6_COLONS) "[ip]" else v
             }
             .replace(PATH, "[path]")
             .replace(HOST) { m ->
