@@ -2,7 +2,7 @@
 
 A self-contained Android digital signage player. The app runs a full HTTP server on-device (port 8000) that serves a built-in React management UI and a REST API. Content is played fullscreen using the [Gapless](https://github.com/514sid/gapless) library with seamless, black-frame-free transitions between video, image, and web assets.
 
-> **Compatibility notice:** The API exposed by this app is **not compatible** with [Screenly/Anthias](https://github.com/Screenly/Anthias). This project is a standalone Android implementation with its own API design, data model, and feature set.
+> **Anthias API:** The app serves the same `/api/v2` and asset model as [Screenly/Anthias](https://github.com/Screenly/Anthias), so tools and scripts written for Anthias work against an Android screen too. [API.md](API.md) lists the differences. Being managed by an Anthias multi-screen controller (pairing over port 8443) is the next step and not in this build yet.
 
 ---
 
@@ -136,7 +136,7 @@ Both scripts download pinned, checksummed releases into `~/.cache`.
 │  ┌──────────────────┐      ┌───────────────────────────┐    │
 │  │  PlayerScreen    │      │  Ktor HTTP Server :8000   │    │
 │  │  (fullscreen)    │      │                           │    │
-│  │                  │      │  /api/v1/*  ← REST API    │    │
+│  │                  │      │  /api/v2/*  ← REST API    │    │
 │  │  GaplessPlayer   │◄─────│  /ws        ← WebSocket   │    │
 │  │  (gapless lib)   │  DB  │  /*         ← React UI    │    │
 │  └──────────────────┘      └───────────────────────────┘    │
@@ -150,6 +150,24 @@ Both scripts download pinned, checksummed releases into `~/.cache`.
 - **Player** — `PlayerViewModel` observes Room DB, converts `AssetEntity` rows to `GaplessAsset` objects, and passes them to `GaplessPlayer`. Playback errors automatically disable the asset and are logged to the DB.
 - **Server** — runs as an Android foreground service (`ServerService`). If port 8000 is already in use, the UI shows a countdown and retries.
 - **Frontend** — served from `app/src/main/assets/www/`. All routes fall through to `index.html` for SPA navigation.
+
+---
+
+## Rebooting remotely (device owner)
+
+`POST /api/v2/reboot` uses Android's `DevicePolicyManager`, which only the device owner may call. On a dedicated signage device with no accounts set up, make Anthias the device owner once over adb:
+
+```bash
+adb shell dpm set-device-owner io.screenly.anthias.android/io.screenly.anthias.android.receiver.AnthiasDeviceAdminReceiver
+```
+
+Without it the endpoint answers `503` and everything else works as usual.
+
+---
+
+## Upgrading from 2026.05.x
+
+The first start after upgrading moves the asset database to the Anthias v2 model (database version 2): durations become seconds, play days become 1 (Mon) to 7 (Sun), MIME types become Anthias's `image` / `video` / `webpage` (stream types are kept), and assets without dates get 1970-01-01 to 9999-12-31. The old `/api/v1` is gone; use `/api/v2`.
 
 ---
 

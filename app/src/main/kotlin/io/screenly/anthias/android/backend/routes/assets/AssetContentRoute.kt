@@ -1,83 +1,77 @@
 package io.screenly.anthias.android.backend.routes.assets
 
+import android.webkit.MimeTypeMap
+import io.ktor.http.ContentType
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondOutputStream
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.screenly.anthias.android.backend.openapi.ApiResponse
 import io.screenly.anthias.android.backend.openapi.EndpointSpec
 import io.screenly.anthias.android.backend.openapi.MediaType
 import io.screenly.anthias.android.backend.openapi.Operation
 import io.screenly.anthias.android.backend.openapi.notFound
 import io.screenly.anthias.android.backend.openapi.pathParam
-import io.screenly.anthias.android.backend.routes.validAssetId
+import io.screenly.anthias.android.backend.openapi.ref
+import io.screenly.anthias.android.backend.routes.assetIdParam
+import io.screenly.anthias.android.backend.routes.assetNotFound
 import io.screenly.anthias.android.backend.services.AssetService
-import io.ktor.http.ContentDisposition
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.fromFilePath
-import io.ktor.server.response.header
-import io.ktor.server.response.respond
-import io.ktor.server.response.respondRedirect
-import io.ktor.server.routing.Route
-import io.ktor.server.routing.get
+import io.screenly.anthias.android.backend.validation.RequestValidators
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.io.File
+import java.util.Base64
 
 val assetContentSpec = EndpointSpec(
-    path = "/api/v1/assets/{assetId}/content",
+    path = "/api/v2/assets/{assetId}/content",
     method = "get",
     operation = Operation(
-        summary = "Stream or redirect to asset media content",
+        summary = "Get asset content",
+        description = "For a URL asset `{type: \"url\", url}`. For a file `{type: \"file\", filename, mimetype, content}` " +
+            "with the file base64-encoded in `content`. To stream the file itself use /media.",
         operationId = "getAssetContent",
         tags = listOf("assets"),
         parameters = listOf(pathParam("assetId")),
         responses = mapOf(
-            "200" to ApiResponse(
-                "Asset media content",
-                content = mapOf(
-                    "application/octet-stream" to MediaType(
-                        buildJsonObject {
-                            put("type", "string")
-                            put("format", "binary")
-                        }
-                    )
-                )
-            ),
-            "302" to ApiResponse("Redirect to external URL"),
+            "200" to ApiResponse("Content", mapOf("application/json" to MediaType(ref("AssetContent")))),
             "404" to notFound(),
         ),
     ),
 )
 
-fun Route.assetContentRoute(service: AssetService, filesDir: String) {
+fun Route.assetContentRoute(service: AssetService, assetDir: String) {
     get("/{assetId}/content") {
-        val id = call.validAssetId() ?: return@get
-        val asset = service.getAsset(id) ?: return@get call.respond(HttpStatusCode.NotFound)
+        val asset = service.getEntity(call.assetIdParam()) ?: throw assetNotFound()
+        val file = File(asset.uri)
+        if (!asset.uri.startsWith("/") || !RequestValidators.isFileInside(asset.uri, assetDir)) {
+            call.respond(
+                buildJsonObject {
+                    put("type", JsonPrimitive("url"))
+                    put("url", JsonPrimitive(asset.uri))
+                }
+            )
+            return@get
+        }
 
-        val uri = asset.uri ?: return@get call.respond(HttpStatusCode.BadRequest)
+        val mimetype = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(asset.name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+        val head = buildJsonObject {
+            put("type", JsonPrimitive("file"))
+            put("filename", JsonPrimitive(asset.name))
+            put("mimetype", JsonPrimitive(mimetype))
+        }.toString().dropLast(1) + ",\"content\":\""
 
-        if (uri.startsWith("/") || uri.startsWith("file://")) {
-            val file = File(uri.removePrefix("file://"))
-            if (!file.canonicalPath.startsWith(File(filesDir).canonicalPath)) {
-                return@get call.respond(HttpStatusCode.Forbidden)
-            }
-            if (!file.exists()) return@get call.respond(HttpStatusCode.NotFound)
-
-            val contentType = asset.mimetype?.let { ContentType.parse(it) }
-                ?: ContentType.fromFilePath(file.name).firstOrNull()
-                ?: ContentType.Application.OctetStream
-
-            if (contentType.contentType != "video") {
-                call.response.header(
-                    HttpHeaders.ContentDisposition,
-                    ContentDisposition.Attachment
-                        .withParameter(ContentDisposition.Parameters.FileName, file.name)
-                        .toString()
-                )
-            }
-
-            call.respond(io.ktor.server.http.content.LocalFileContent(file, contentType))
-        } else {
-            call.respondRedirect(uri)
+        // Streamed, so memory stays flat however large the file is.
+        call.respondOutputStream(ContentType.Application.Json) {
+            write(head.toByteArray())
+            val encoder = Base64.getEncoder().wrap(object : java.io.FilterOutputStream(this) {
+                override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+                override fun close() = flush() // keep the response open for the closing bytes
+            })
+            file.inputStream().use { it.copyTo(encoder) }
+            encoder.close()
+            write("\"}".toByteArray())
         }
     }
 }

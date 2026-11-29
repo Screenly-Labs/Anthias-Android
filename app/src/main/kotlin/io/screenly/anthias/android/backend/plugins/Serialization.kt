@@ -8,12 +8,14 @@ import kotlinx.serialization.json.Json
 
 fun Application.configureSerialization() {
     install(ContentNegotiation) {
-        json(Json {
-            prettyPrint = false
-            isLenient = true
-            ignoreUnknownKeys = true
-            encodeDefaults = true
-            explicitNulls = false
-        })
+        json(
+            Json {
+                prettyPrint = false
+                isLenient = true
+                ignoreUnknownKeys = true
+                encodeDefaults = true
+                explicitNulls = true // like Anthias, null fields are sent as null rather than left out
+            }
+        )
     }
 }

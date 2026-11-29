@@ -2,11 +2,11 @@ import { useRef } from 'react'
 import type { SourceType } from './index'
 
 const STREAM_TYPES = [
+  { label: 'Detect from the URL', value: 'streaming' },
   { label: 'HLS (.m3u8)', value: 'application/x-mpegURL' },
   { label: 'RTSP (rtsp://)', value: 'application/x-rtsp' },
   { label: 'DASH (.mpd)', value: 'application/dash+xml' },
   { label: 'Smooth Streaming', value: 'application/vnd.ms-sstr+xml' },
-  { label: 'Generic Video Stream', value: 'video/any' },
 ]
 
 interface Props {
@@ -73,7 +73,7 @@ export function SourceSection({
             />
             {file
               ? <span className="upload-dropzone__filename">{file.name}</span>
-              : <span className="upload-dropzone__hint">Drop a file here or tap to browse</span>
+              : <span className="upload-dropzone__hint">{disabled ? 'The file of an asset can\'t be replaced; add a new asset instead' : 'Drop a file here or tap to browse'}</span>
             }
           </div>
         ) : (

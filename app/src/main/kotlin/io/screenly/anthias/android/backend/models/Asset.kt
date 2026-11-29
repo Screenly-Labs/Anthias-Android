@@ -1,24 +1,117 @@
 package io.screenly.anthias.android.backend.models
 
-data class Asset(
-    val assetId: String,
-    val name: String?,
-    val uri: String?,
-    val mimetype: String?,
-    val startDate: Long?,
-    val endDate: Long?,
-    val duration: Long?,           // user override, ms
-    val defaultDurationMs: Long,  // auto-detected, ms
-    val isEnabled: Boolean,
-    val nocache: Boolean,
-    val playOrder: Int,
-    val playDays: List<Int>?,
-    val playTimeFrom: String?,
-    val playTimeTo: String?,
-    val refreshIntervalS: Int?,
-    val width: Int?,
-    val height: Int?,
-)
+import android.webkit.MimeTypeMap
+import io.screenly.anthias.android.backend.database.AssetEntity
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeParseException
 
-val Asset.isActive: Boolean
-    get() = isEnabled
+/** "No end date": 9999-12-31T23:59:59Z. */
+const val FOREVER_MS = 253_402_300_799_000L
+
+/** Same caps as Anthias (`app/models.py`). */
+const val DURATION_S_MAX = 365L * 24 * 60 * 60
+const val REFRESH_INTERVAL_S_MAX = 86_400
+const val MAX_ASSET_HEADERS = 20
+
+val ALL_DAYS: List<Int> = (1..7).toList()
+
+private val json = Json { ignoreUnknownKeys = true }
+
+/** Accepts `HH:MM` or `HH:MM:SS[.ffffff]`; returns `HH:MM:SS`, or null if malformed. */
+fun normalizeTime(value: String): String? = try {
+    LocalTime.parse(value.trim()).withNano(0).toString().let { if (it.length == 5) "$it:00" else it }
+} catch (_: DateTimeParseException) {
+    null
+}
+
+fun AssetEntity.playDaysList(): List<Int> = runCatching {
+    json.parseToJsonElement(playDays).jsonArray.map { it.jsonPrimitive.int }
+}.getOrNull()?.filter { it in 1..7 }?.distinct()?.sorted()?.takeIf { it.isNotEmpty() } ?: ALL_DAYS
+
+fun AssetEntity.metadataObject(): JsonObject =
+    runCatching { json.parseToJsonElement(metadata).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+
+fun AssetEntity.refreshIntervalS(): Int =
+    (metadataObject()["refresh_interval_s"] as? JsonPrimitive)?.intOrNull
+        ?.coerceIn(0, REFRESH_INTERVAL_S_MAX) ?: 0
+
+fun AssetEntity.customHeaders(): Map<String, String> {
+    val headers = metadataObject()["headers"] as? JsonObject ?: return emptyMap()
+    return headers.mapNotNull { (k, v) ->
+        val value = (v as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@mapNotNull null
+        if (isValidHeaderName(k) && isValidHeaderValue(value)) k to value else null
+    }.toMap()
+}
+
+fun AssetEntity.mediaWidth(): Int? = (metadataObject()["width"] as? JsonPrimitive)?.longOrNull?.toInt()
+fun AssetEntity.mediaHeight(): Int? = (metadataObject()["height"] as? JsonPrimitive)?.longOrNull?.toInt()
+
+val AssetEntity.isVideo: Boolean get() = "video" in mimetype
+val AssetEntity.isLocalFile: Boolean get() = uri.startsWith("/")
+
+/**
+ * Anthias's `Asset.is_active`: enabled, strictly inside its date range, and
+ * inside its day / time-of-day window in local time. An overnight window
+ * (from > to) belongs to the day it starts on.
+ */
+fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
+    if (!isEnabled) return false
+    val nowMs = now.toEpochMilli()
+    if (!(startDate < nowMs && nowMs < endDate)) return false
+
+    val local = ZonedDateTime.ofInstant(now, zone)
+    val weekday = local.dayOfWeek.value
+    val days = playDaysList()
+    val from = playTimeFrom?.let(::normalizeTime)?.let(LocalTime::parse)
+    val to = playTimeTo?.let(::normalizeTime)?.let(LocalTime::parse)
+    if (from == null || to == null) return weekday in days
+
+    val time = local.toLocalTime()
+    if (from <= to) return weekday in days && time >= from && time < to
+    if (time >= from) return weekday in days
+    if (time < to) return (if (weekday > 1) weekday - 1 else 7) in days
+    return false
+}
+
+private val HEADER_NAME = Regex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
+fun isValidHeaderName(name: String) = HEADER_NAME.matches(name)
+fun isValidHeaderValue(value: String) = '\r' !in value && '\n' !in value && '\u0000' !in value
+
+/**
+ * The MIME type the player needs. Anthias stores a coarse type, so the
+ * protocol of a stream comes from its URI and the container of a file
+ * from its extension (via Android's own MIME table).
+ */
+fun AssetEntity.playbackMimeType(): String {
+    if ('/' in mimetype) return mimetype // explicit MIME (stream type picked in the UI)
+    val lowerUri = uri.lowercase()
+    val path = lowerUri.substringBefore('?').substringBefore('#')
+    val ext = path.substringAfterLast('.', "")
+    fun fromExt(prefix: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        ?.takeIf { it.startsWith(prefix) } ?: "$prefix*"
+    return when (mimetype) {
+        "image" -> fromExt("image/")
+        "webpage" -> "text/html"
+        "video", "streaming" -> when {
+            lowerUri.startsWith("rtsp://") || lowerUri.startsWith("rtsps://") -> "application/x-rtsp"
+            ext == "m3u8" -> "application/x-mpegURL"
+            ext == "mpd" -> "application/dash+xml"
+            path.endsWith("/manifest") || ext == "ism" || ext == "isml" -> "application/vnd.ms-sstr+xml"
+            else -> fromExt("video/")
+        }
+        else -> if ("video" in mimetype) fromExt("video/") else "text/html"
+    }
+}

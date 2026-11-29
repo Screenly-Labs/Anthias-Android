@@ -1,41 +1,35 @@
 package io.screenly.anthias.android.backend.routes.device
 
-import io.screenly.anthias.android.backend.dto.DeviceSettingsPatchRequest
-import io.screenly.anthias.android.backend.dto.ErrorResponse
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.patch
+import io.screenly.anthias.android.backend.dto.MessageResponse
 import io.screenly.anthias.android.backend.openapi.EndpointSpec
 import io.screenly.anthias.android.backend.openapi.Operation
 import io.screenly.anthias.android.backend.openapi.badRequest
 import io.screenly.anthias.android.backend.openapi.jsonBody
 import io.screenly.anthias.android.backend.openapi.okJson
+import io.screenly.anthias.android.backend.routes.receiveJsonObject
 import io.screenly.anthias.android.backend.services.DeviceSettingsService
-import io.ktor.http.HttpStatusCode
-import io.ktor.server.request.receive
-import io.ktor.server.response.respond
-import io.ktor.server.routing.Route
-import io.ktor.server.routing.patch
+import io.screenly.anthias.android.backend.services.WebSocketService.broadcast
 
 val deviceSettingsPatchSpec = EndpointSpec(
-    path = "/api/v1/device/settings",
+    path = "/api/v2/device_settings",
     method = "patch",
     operation = Operation(
         summary = "Update device settings",
+        description = "Settings Anthias has but Android doesn't (audio output, splash, ...) are accepted and ignored.",
         operationId = "patchDeviceSettings",
         tags = listOf("device"),
-        requestBody = jsonBody("DeviceSettingsPatch"),
-        responses = mapOf(
-            "200" to okJson("DeviceSettings"),
-            "400" to badRequest(),
-        ),
+        requestBody = jsonBody("DeviceSettings"),
+        responses = mapOf("200" to okJson("Message"), "400" to badRequest()),
     ),
 )
 
 fun Route.deviceSettingsPatchRoute(settingsService: DeviceSettingsService) {
-    patch {
-        val req = call.receive<DeviceSettingsPatchRequest>()
-        settingsService.patchSettings(req)
-            .onSuccess { call.respond(it) }
-            .onFailure {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse(it.message ?: "Bad request"))
-            }
+    patch("/device_settings") {
+        settingsService.patchSettings(call.receiveJsonObject())
+        broadcast("settings_update", "*")
+        call.respond(MessageResponse("Settings were successfully saved."))
     }
 }

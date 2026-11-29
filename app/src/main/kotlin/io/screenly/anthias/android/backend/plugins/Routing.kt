@@ -1,31 +1,6 @@
 package io.screenly.anthias.android.backend.plugins
 
 import android.content.res.AssetManager
-import io.screenly.anthias.android.backend.routes.openApiSpecRoute
-import io.screenly.anthias.android.backend.routes.app.appBringToFrontRoute
-import io.screenly.anthias.android.backend.routes.app.appRestartRoute
-import io.screenly.anthias.android.backend.routes.app.appUpdateCheckRoute
-import io.screenly.anthias.android.backend.routes.assets.assetContentRoute
-import io.screenly.anthias.android.backend.routes.assets.assetDeleteRoute
-import io.screenly.anthias.android.backend.routes.assets.assetGetRoute
-import io.screenly.anthias.android.backend.routes.assets.assetPatchRoute
-import io.screenly.anthias.android.backend.routes.assets.assetThumbnailRoute
-import io.screenly.anthias.android.backend.routes.assets.assetUpdateRoute
-import io.screenly.anthias.android.backend.routes.assets.assetsCreateRoute
-import io.screenly.anthias.android.backend.routes.assets.assetsErrorsRoute
-import io.screenly.anthias.android.backend.routes.assets.assetsListRoute
-import io.screenly.anthias.android.backend.routes.assets.assetsOrderRoute
-import io.screenly.anthias.android.backend.routes.assets.assetsUploadRoute
-import io.screenly.anthias.android.backend.routes.device.deviceInfoRoute
-import io.screenly.anthias.android.backend.routes.device.deviceSettingsGetRoute
-import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchRoute
-import io.screenly.anthias.android.backend.services.AppService
-import io.screenly.anthias.android.backend.services.AssetService
-import io.screenly.anthias.android.backend.services.DeviceInfoService
-import io.screenly.anthias.android.backend.services.DeviceSettingsService
-import io.screenly.anthias.android.backend.services.ThumbnailService
-import io.screenly.anthias.android.backend.services.UpdateCheckService
-import io.screenly.anthias.android.backend.services.WebSocketService
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -34,11 +9,25 @@ import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import io.screenly.anthias.android.backend.routes.app.appBringToFrontRoute
+import io.screenly.anthias.android.backend.routes.app.appRestartRoute
+import io.screenly.anthias.android.backend.routes.app.appUpdateCheckRoute
+import io.screenly.anthias.android.backend.routes.assets.*
+import io.screenly.anthias.android.backend.routes.device.*
+import io.screenly.anthias.android.backend.routes.openApiSpecRoute
+import io.screenly.anthias.android.backend.services.AppService
+import io.screenly.anthias.android.backend.services.AssetService
+import io.screenly.anthias.android.backend.services.DeviceControlService
+import io.screenly.anthias.android.backend.services.DeviceSettingsService
+import io.screenly.anthias.android.backend.services.InfoService
+import io.screenly.anthias.android.backend.services.ThumbnailService
+import io.screenly.anthias.android.backend.services.UpdateCheckService
+import io.screenly.anthias.android.backend.services.WebSocketService
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import java.util.UUID
-import io.ktor.server.websocket.webSocket
 
 private val extMime = mapOf(
     "html" to "text/html; charset=utf-8",
@@ -64,7 +53,8 @@ fun Application.configureRouting(
     assetService: AssetService,
     thumbnailService: ThumbnailService,
     deviceSettingsService: DeviceSettingsService,
-    deviceInfoService: DeviceInfoService,
+    infoService: InfoService,
+    deviceControlService: DeviceControlService,
     appService: AppService,
     updateCheckService: UpdateCheckService,
     filesDir: String,
@@ -84,7 +74,9 @@ fun Application.configureRouting(
             }
         }
 
-        route("/api/v1") {
+        // Anthias's /api/v2 (https://anthias.screenly.io/api/), plus a few Android extras:
+        // /app/*, /assets/errors, /assets/{id}/thumbnail, /assets/{id}/media.
+        route("/api/v2") {
             route("/app") {
                 appRestartRoute(appService)
                 appBringToFrontRoute(appService)
@@ -95,23 +87,21 @@ fun Application.configureRouting(
                 assetsCreateRoute(assetService)
                 assetsOrderRoute(assetService)
                 assetsErrorsRoute(assetService)
-                assetsUploadRoute(filesDir, deviceSettingsService)
+                assetsControlRoute()
                 assetGetRoute(assetService)
                 assetUpdateRoute(assetService)
                 assetPatchRoute(assetService)
                 assetDeleteRoute(assetService)
                 assetContentRoute(assetService, filesDir)
+                assetMediaRoute(assetService, filesDir)
                 assetThumbnailRoute(assetService, thumbnailService)
             }
-            route("/device") {
-                route("/settings") {
-                    deviceSettingsGetRoute(deviceSettingsService)
-                    deviceSettingsPatchRoute(deviceSettingsService)
-                }
-                route("/info") {
-                    deviceInfoRoute(deviceInfoService)
-                }
-            }
+            fileAssetRoute(filesDir)
+            deviceSettingsGetRoute(deviceSettingsService)
+            deviceSettingsPatchRoute(deviceSettingsService)
+            infoRoute(infoService)
+            rebootRoute(deviceControlService)
+            displayPowerRoute()
             openApiSpecRoute()
         }
 

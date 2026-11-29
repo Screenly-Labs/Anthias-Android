@@ -24,7 +24,7 @@ export const useSystemInfoStore = create<SystemInfoStore>((set) => ({
   loadInfo: async () => {
     try {
       const data = await api.device.getInfo()
-      set({ info: data, lastUpdated: new Date(), error: false })
+      set({ info: data.android, lastUpdated: new Date(), error: false })
     } catch {
       set({ error: true })
     } finally {

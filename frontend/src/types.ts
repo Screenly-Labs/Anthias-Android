@@ -1,41 +1,49 @@
+/** Anthias `/api/v2` asset. `duration` is in seconds; `play_days` are 1 (Mon) to 7 (Sun). */
 export interface Asset {
   asset_id: string
-  name: string | null
-  uri: string | null
-  mimetype: string | null
-  start_date: string | null
-  end_date: string | null
-  duration: number | null        // user override, ms
-  default_duration: number        // auto-detected, ms
-  is_enabled: boolean
-  is_active: boolean
-  play_order: number
-  nocache: boolean
-  play_days: number[] | null
-  play_time_from: string | null
-  play_time_to: string | null
-  refresh_interval_s: number | null
-  width: number | null
-  height: number | null
-}
-
-export interface AssetRequest {
   name: string
   uri: string
+  start_date: string
+  end_date: string
+  duration: number
   mimetype: string
-  start_date?: string | null
-  end_date?: string | null
-  duration: number | null        // user override, ms; null = use default
-  default_duration: number        // auto-detected, ms
   is_enabled: boolean
-  play_order?: number
+  nocache: boolean
+  play_order: number
+  skip_asset_check: boolean
+  skip_ssl_verify: boolean
+  is_active: boolean
+  is_processing: boolean
+  play_days: number[]
+  play_time_from: string | null
+  play_time_to: string | null
+  is_reachable: boolean
+  last_reachability_check: string | null
+  metadata: Record<string, unknown>
+  refresh_interval_s: number
+  custom_headers: Record<string, string>
+}
+
+/** Fields both create (POST) and update (PUT) take. */
+export interface AssetUpdate {
+  name: string
+  start_date: string
+  end_date: string
+  duration: number
+  is_enabled: boolean
   nocache?: boolean
-  play_days?: number[] | null
+  play_order?: number
+  play_days?: number[]
   play_time_from?: string | null
   play_time_to?: string | null
-  refresh_interval_s?: number | null
-  width?: number | null
-  height?: number | null
+  refresh_interval_s?: number
+  custom_headers?: Record<string, string>
+}
+
+export interface AssetCreate extends AssetUpdate {
+  uri: string
+  mimetype: string
+  ext?: string
 }
 
 export interface PlaybackError {
@@ -97,14 +105,18 @@ export interface DeviceInfo {
   is_main_activity_on_top: boolean
 }
 
-export interface FileUploadResponse {
+export interface FileAssetResponse {
   uri: string
   ext: string
-  mimetype: string
-  width: number | null
-  height: number | null
-  duration: number | null          // intrinsic media duration, ms (null for images)
-  default_duration: number | null  // effective default: video duration or settings default
+  upload_id: string
+}
+
+/** Anthias `/api/v2/info`; the Android details are under `android`. */
+export interface Info {
+  free_space: string
+  anthias_version: string
+  device_model: string
+  android: DeviceInfo
 }
 
 export interface UpdateInfo {

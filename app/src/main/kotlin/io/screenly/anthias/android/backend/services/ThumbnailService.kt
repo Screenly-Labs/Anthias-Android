@@ -7,15 +7,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
-import io.screenly.anthias.android.backend.dto.AssetResponse
+import io.screenly.anthias.android.backend.database.AssetEntity
+import io.screenly.anthias.android.backend.models.isVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import androidx.core.graphics.createBitmap
 
 class ThumbnailService(filesDir: String) {
     private val thumbnailDir = File(filesDir, "thumbnails").apply { mkdirs() }
@@ -30,31 +31,31 @@ class ThumbnailService(filesDir: String) {
         getThumbnailFile(assetId).delete()
     }
 
-    fun generateThumbnailAsync(asset: AssetResponse) {
+    fun generateThumbnailAsync(asset: AssetEntity) {
         scope.launch {
             generateThumbnailSync(asset)
         }
     }
 
-    suspend fun generateThumbnailSync(asset: AssetResponse): File = withContext(Dispatchers.IO) {
+    suspend fun generateThumbnailSync(asset: AssetEntity): File = withContext(Dispatchers.IO) {
         val outputFile = getThumbnailFile(asset.assetId)
-        val uri = asset.uri ?: return@withContext createBlackSquare(outputFile)
+        val uri = asset.uri
 
-        if (!uri.startsWith("/") && !uri.startsWith("file://")) {
+        if (!uri.startsWith("/")) {
             return@withContext createBlackSquare(outputFile)
         }
 
-        val inputFile = File(uri.removePrefix("file://"))
+        val inputFile = File(uri)
         if (!inputFile.exists()) {
             return@withContext createBlackSquare(outputFile)
         }
 
         try {
             val bitmap: Bitmap? = when {
-                asset.mimetype?.startsWith("video/") == true ->
+                asset.isVideo ->
                     createVideoThumbnail(inputFile)
 
-                asset.mimetype?.startsWith("image/") == true ->
+                asset.mimetype == "image" || asset.mimetype.startsWith("image/") ->
                     createImageThumbnail(inputFile)
 
                 else -> null
