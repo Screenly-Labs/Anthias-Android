@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
+import android.provider.Settings
 import io.screenly.anthias.BuildConfig
+import io.screenly.anthias.android.AnthiasApplication
 import io.screenly.anthias.android.backend.server.SERVER_PORT
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -69,6 +71,9 @@ class InfoService(
             "display_power" to JsonPrimitive(if (power.isInteractive) "on" else "off"),
             "anthias_version" to JsonPrimitive("${BuildConfig.VERSION_NAME}@android"),
             "device_model" to JsonPrimitive("${Build.MANUFACTURER} ${Build.MODEL}".trim()),
+            // Online but not showing anything: the player is behind another app, and may have no way back
+            "is_foreground" to JsonPrimitive(AnthiasApplication.isForeground),
+            "can_draw_overlays" to JsonPrimitive(Settings.canDrawOverlays(context)),
             "uptime" to buildJsonObject {
                 put("days", uptime.toDays())
                 // The hours past the last whole day, to two decimals
