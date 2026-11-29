@@ -16,6 +16,7 @@ A self-contained Android digital signage player. The app runs a full HTTP server
 - **Device settings** — screen rotation, shuffle, default durations, player name
 - **Playback error tracking** — failed assets are automatically disabled and errors are stored for review
 - **Real-time updates** — WebSocket pushes state changes to all connected clients instantly
+- **Crash reporting** — crashes and errors go to Sentry unless usage statistics are turned off (see [Crash reporting](#crash-reporting))
 
 ---
 
@@ -85,6 +86,14 @@ If no signing config is provided, the release build is unsigned.
 ### CI/CD
 
 Pushing a tag matching `v[0-9]*` (e.g., `v2026.05.1`) triggers the GitHub Actions release workflow, which builds a signed APK and AAB and attaches them to the GitHub release.
+
+### Crash reporting
+
+The app reports crashes, ANRs and errors to [Sentry](https://sentry.io) (org `screenly-labs`, project `anthias-android`).
+
+- **What is sent:** the stack trace and exception type, the app version and build type, the Android version and device model, and breadcrumbs of app lifecycle and connectivity changes. URLs, file paths, host names and IP addresses are removed from messages and breadcrumbs before an event leaves the device. No asset content, player name, request data or user details are sent. Each install has a random Sentry id, used to count affected devices.
+- **Opting out:** turning off **Settings → Privacy → Send usage statistics and crash reports** (or `PATCH /api/v1/device/settings` with `"analytics_opt_out": true`) stops crash reporting and the daily usage ping straight away, and on every later start.
+- **Readable release stack traces:** the [Sentry Gradle plugin](https://github.com/getsentry/sentry-android-gradle-plugin) uploads the R8 mapping and source context when `SENTRY_AUTH_TOKEN` is set. The release workflow reads it from the `SENTRY_AUTH_TOKEN` repository secret: an organization auth token from Sentry → Settings → Auth Tokens. Builds without the token, such as local builds and pull request CI, skip the upload.
 
 ---
 

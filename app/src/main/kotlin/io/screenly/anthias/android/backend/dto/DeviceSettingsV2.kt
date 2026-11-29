@@ -31,4 +31,6 @@ data class DeviceSettingsV2(
     @SerialName("display_power_off_time") val displayPowerOffTime: String = "22:00",
     @SerialName("display_power_days") val displayPowerDays: String = "0,1,2,3,4,5,6",
     @SerialName("stay_on_top_interval") val stayOnTopInterval: Int,
+    /** Android's own: true stops the daily usage-statistics ping and crash reporting. */
+    @SerialName("analytics_opt_out") val analyticsOptOut: Boolean = false,
 )

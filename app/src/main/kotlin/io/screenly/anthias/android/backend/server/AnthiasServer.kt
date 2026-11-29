@@ -61,7 +61,8 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Tr
         assetDir = filesDir,
     )
     val authService = AuthService.get(context)
-    val deviceSettingsService = DeviceSettingsService(db.deviceSettingsDao(), authService).also { it.initialize() }
+    val deviceSettingsService = DeviceSettingsService(db.deviceSettingsDao(), authService, context)
+        .also { it.initialize() }
     val appService = AppService(context)
     val updateCheckService = UpdateCheckService(context)
     val infoService = InfoService(context, filesDir, DeviceInfoService(context), updateCheckService)

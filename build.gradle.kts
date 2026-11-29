@@ -4,4 +4,5 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.3.21" apply false
     id("com.google.devtools.ksp") version "2.3.7" apply false
     id("org.jetbrains.kotlin.jvm") version "2.3.21" apply false
+    id("io.sentry.android.gradle") version "6.28.0" apply false
 }

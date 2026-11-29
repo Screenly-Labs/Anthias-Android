@@ -63,6 +63,7 @@ export interface DeviceSettings {
   shuffle_playlist: boolean
   screen_rotation: number
   stay_on_top_interval: number
+  analytics_opt_out: boolean
 }
 
 export interface DeviceSettingsPatch {
@@ -72,6 +73,7 @@ export interface DeviceSettingsPatch {
   shuffle_playlist?: boolean
   screen_rotation?: number
   stay_on_top_interval?: number
+  analytics_opt_out?: boolean
 }
 
 export interface DeviceInfo {
