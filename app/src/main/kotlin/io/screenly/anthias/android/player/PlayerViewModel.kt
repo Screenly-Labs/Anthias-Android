@@ -62,12 +62,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         assetDao.observeEnabled()
             .combine(settingsDao.observeSettings()) { assets, settings -> assets to settings }
             .onEach { (assets, settings) ->
-                _rotation.value = when (settings?.screenRotation) {
-                    90 -> GaplessRotation.Deg90
-                    180 -> GaplessRotation.Deg180
-                    270 -> GaplessRotation.Deg270
-                    else -> GaplessRotation.Deg0
-                }
+                _rotation.value = ROTATIONS[settings?.screenRotation] ?: GaplessRotation.Deg0
                 scheduler.update(
                     assets = assets,
                     shuffle = settings?.shufflePlaylist ?: false,
@@ -80,5 +75,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         if (PlaybackControl.target === scheduler) PlaybackControl.target = null
         super.onCleared()
+    }
+
+    private companion object {
+        /** Anthias's `screen_rotation` setting, in degrees. */
+        val ROTATIONS = mapOf(90 to GaplessRotation.Deg90, 180 to GaplessRotation.Deg180, 270 to GaplessRotation.Deg270)
     }
 }

@@ -1,6 +1,7 @@
 package io.screenly.anthias.android.player
 
 import io.screenly.anthias.android.backend.database.AssetEntity
+import io.screenly.anthias.android.backend.models.ALL_DAYS
 import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.models.normalizeTime
 import io.screenly.anthias.android.backend.models.playDaysList
@@ -72,22 +73,22 @@ class Playlist(
     fun next(currentId: String?, now: Instant = Instant.now()): AssetEntity? {
         if (order.isEmpty()) return null
         val start = indexFor(currentId)
-        for (step in 1..order.size) {
-            val i = start + step
-            if (shuffle && i >= order.size && start >= 0) return firstOfNextPass(currentId, now)
-            val asset = get(order[Math.floorMod(i, order.size)]) ?: continue
-            if (asset.isActive(now, zone())) return asset
-        }
-        return null
+        // With shuffle, running off the end of this pass continues into the next one instead of wrapping.
+        val crossesPass = shuffle && start >= 0
+        val steps = if (crossesPass) order.size - 1 - start else order.size
+        val inThisPass = (1..steps).asSequence()
+            .mapNotNull { get(order[Math.floorMod(start + it, order.size)]) }
+            .firstOrNull { it.isActive(now, zone()) }
+        return inThisPass ?: if (crossesPass) firstOfNextPass(currentId, now) else null
     }
 
     /** [assetId] is now on screen. Starts the next pass when the cut to it crossed the end of this one. */
     fun onStarted(assetId: String, now: Instant = Instant.now()) {
         val previous = lastId
-        val inThisPass = order.indexOf(assetId) > position
-        if (shuffle && previous != null && !inThisPass && firstOfNextPass(previous, now)?.assetId == assetId) {
+        if (previous != null && crossedIntoNextPass(previous, assetId, now)) {
             // The asset that ended the last pass was kept off the front of this one; play it last instead.
-            order = upcoming.let { if (it.indexOf(previous) in 0 until it.indexOf(assetId)) it - previous + previous else it }
+            val skipped = upcoming.indexOf(previous) in 0 until upcoming.indexOf(assetId)
+            order = if (skipped) upcoming - previous + previous else upcoming
             upcoming = order.shuffled(random)
         }
         lastId = assetId
@@ -122,7 +123,7 @@ class Playlist(
                 if (!opens.isAfter(local)) opens = opens.plusDays(1)
                 candidates += opens.toInstant().toEpochMilli() - nowMs
             }
-            if (asset.playDaysList().size < 7) {
+            if (asset.playDaysList().size < ALL_DAYS.size) {
                 candidates += local.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - nowMs
             }
         }
@@ -142,13 +143,21 @@ class Playlist(
      * before the first asset that followed it in [previousOrder].
      */
     private fun positionOf(id: String?, previousOrder: List<String>): Int {
-        if (id == null) return -1
-        order.indexOf(id).let { if (it >= 0) return it }
         val was = previousOrder.indexOf(id)
-        if (was < 0) return -1
-        val successor = order.indexOfFirst { previousOrder.indexOf(it) > was }
-        return if (successor < 0) order.size - 1 else successor - 1
+        return when {
+            id == null -> -1
+            id in order -> order.indexOf(id)
+            was < 0 -> -1
+            else -> {
+                val successor = order.indexOfFirst { previousOrder.indexOf(it) > was }
+                if (successor < 0) order.size - 1 else successor - 1
+            }
+        }
     }
+
+    /** Whether the cut from [previous] to [assetId] ran off the end of this shuffle pass into the next. */
+    private fun crossedIntoNextPass(previous: String, assetId: String, now: Instant): Boolean =
+        shuffle && order.indexOf(assetId) <= position && firstOfNextPass(previous, now)?.assetId == assetId
 
     /** The first active asset of the next pass, keeping [currentId] off its front when there's a choice. */
     private fun firstOfNextPass(currentId: String?, now: Instant): AssetEntity? {

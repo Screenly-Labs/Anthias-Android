@@ -5,6 +5,7 @@ import io.github._514sid.gapless.GaplessAsset
 import io.github._514sid.gapless.GaplessController
 import io.github._514sid.gapless.GaplessEvent
 import io.screenly.anthias.android.backend.database.AssetEntity
+import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
 import io.screenly.anthias.android.backend.models.customHeaders
 import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.models.isVideo
@@ -51,8 +52,8 @@ class PlaybackScheduler(
     private val _state = MutableStateFlow(State.Initializing)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private var defaultDurationS = 10L
-    private var defaultStreamingDurationS = 300L
+    private var defaultDurationS = DEFAULT_DURATION_S
+    private var defaultStreamingDurationS = DEFAULT_STREAMING_DURATION_S
 
     /** On screen now (from `Started`). */
     private var current: AssetEntity? = null
@@ -211,7 +212,7 @@ class PlaybackScheduler(
             asset.streamMimeType() != null || asset.mimetype == "streaming" -> defaultStreamingDurationS
             else -> defaultDurationS
         }
-        return seconds * 1000
+        return seconds * MILLIS_PER_SECOND
     }
 
     /** Anthias's asset → what gapless plays. */
@@ -229,13 +230,15 @@ class PlaybackScheduler(
         else -> GaplessAsset.Web(
             id = asset.assetId,
             uri = asset.uri,
-            refreshIntervalMs = asset.refreshIntervalS().takeIf { it > 0 }?.let { it * 1000L },
+            refreshIntervalMs = asset.refreshIntervalS().takeIf { it > 0 }?.let { it * MILLIS_PER_SECOND },
             requestHeaders = asset.customHeaders(),
         )
     }
 
     private companion object {
         const val TAG = "PlaybackScheduler"
+        const val DEFAULT_DURATION_S = 10L
+        const val DEFAULT_STREAMING_DURATION_S = 300L
         const val SKIP_DELAY_MS = 1_000L
         const val IDLE_RECHECK_MS = 5_000L
         const val IDLE_SLACK_MS = 20L
