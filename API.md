@@ -21,12 +21,11 @@ Bodies are JSON. Errors use Anthias's shapes:
 | | |
 |---|---|
 | Authentication | None yet: the API is open on the local network, as on Anthias with authentication off. Turning it on (`auth_backend`) is refused. |
-| `GET /assets/control/{command}` | `501`: the playback library in this build can't skip. Comes with the move to Screenly-Labs/gapless. |
 | `POST /display/{on,off}` | `503` (no HDMI-CEC), as on Anthias without a CEC adapter. |
 | `POST /reboot` | Works when the app is the device owner (see README), `503` otherwise. |
 | `youtube_asset` | Refused. A remote video URL is played directly rather than downloaded. |
 | Asset reachability check | `skip_asset_check` is stored, but URLs aren't checked on create; `is_reachable` is always `true`. |
-| `custom_headers` | Stored and returned; sent with requests once the player moves to Screenly-Labs/gapless. |
+| `custom_headers` | Sent with the request for a web page (and each refresh), as Anthias does; not with its scripts and images. |
 | Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval` is Android's own. |
 | `GET /info` | `under_voltage` and `storage` report `supported: false`; `loadavg` is `null` where Android hides it. The Android details are under `android`. |
 | Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`, pairing. |
@@ -116,7 +115,7 @@ One comma-separated string. Assets left out keep their `play_order`. **Response*
 
 ### `GET /assets/control/{command}`
 
-`next`, `previous` or `asset&{asset_id}`. **Response** `501` for now (see above).
+`next`, `previous`, or `asset&{asset_id}` to show that asset now. **Response** `200 "Asset switched"`; `404` for an asset that isn't in the playlist or isn't active now, `400` for another command, `503` when the player isn't running.
 
 ### `POST /file_asset`
 

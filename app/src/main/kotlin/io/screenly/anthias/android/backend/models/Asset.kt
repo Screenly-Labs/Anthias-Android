@@ -1,6 +1,5 @@
 package io.screenly.anthias.android.backend.models
 
-import android.webkit.MimeTypeMap
 import io.screenly.anthias.android.backend.database.AssetEntity
 import io.screenly.anthias.android.backend.validation.RequestValidators
 import kotlinx.serialization.json.Json
@@ -97,27 +96,17 @@ fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.sys
 }
 
 /**
- * The MIME type the player needs. Anthias stores a coarse type, so the
- * protocol of a stream comes from its URI and the container of a file
- * from its extension (via Android's own MIME table).
+ * The stream type to tell the player, or null to let it work the format
+ * out itself (it recognises files, `.m3u8`, `.mpd`, `.ism` and `rtsp://`).
+ * Only an explicitly chosen stream type is passed on, for a stream whose
+ * URL doesn't show what it is.
  */
-fun AssetEntity.playbackMimeType(): String {
-    if ('/' in mimetype) return mimetype // explicit MIME (stream type picked in the UI)
-    val lowerUri = uri.lowercase()
-    val path = lowerUri.substringBefore('?').substringBefore('#')
-    val ext = path.substringAfterLast('.', "")
-    fun fromExt(prefix: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-        ?.takeIf { it.startsWith(prefix) } ?: "$prefix*"
-    return when (mimetype) {
-        "image" -> fromExt("image/")
-        "webpage" -> "text/html"
-        "video", "streaming" -> when {
-            lowerUri.startsWith("rtsp://") || lowerUri.startsWith("rtsps://") -> "application/x-rtsp"
-            ext == "m3u8" -> "application/x-mpegURL"
-            ext == "mpd" -> "application/dash+xml"
-            path.endsWith("/manifest") || ext == "ism" || ext == "isml" -> "application/vnd.ms-sstr+xml"
-            else -> fromExt("video/")
-        }
-        else -> if ("video" in mimetype) fromExt("video/") else "text/html"
-    }
-}
+fun AssetEntity.streamMimeType(): String? = mimetype.takeIf { it in STREAM_MIME_TYPES }
+
+val STREAM_MIME_TYPES = setOf(
+    "application/x-mpegURL",
+    "application/vnd.apple.mpegurl",
+    "application/dash+xml",
+    "application/vnd.ms-sstr+xml",
+    "application/x-rtsp",
+)

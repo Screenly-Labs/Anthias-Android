@@ -105,11 +105,11 @@ tasks.named("preBuild") {
 
 val ktorVersion = "3.5.0"
 val roomVersion = "2.8.4"
-val media3Version = "1.10.1"
+val media3Version = "1.11.1"
 val coilVersion = "3.4.0"
 
 dependencies {
-    implementation("io.github.514sid:gapless:0.0.13")
+    implementation("io.screenly.labs:gapless:0.3.0")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
     implementation(composeBom)

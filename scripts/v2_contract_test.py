@@ -14,12 +14,14 @@ Needs `requests`.
 
 import os
 import sys
+import uuid
 
 import requests
 
 BASE = sys.argv[1].rstrip('/') + '/api/v2'
 VIDEO, IMAGE = sys.argv[2], sys.argv[3]
 CHUNK = 8 * 1024 * 1024  # controller/client.py UPLOAD_CHUNK_BYTES
+RUN = uuid.uuid4().hex[:6]  # keeps names unique, so leftovers of an earlier run don't matter
 
 failures = []
 created = []
@@ -92,7 +94,7 @@ check('create image -> 201', r.status_code == 201, r.text)
 image = r.json()
 created.append(image['asset_id'])
 
-r = requests.post(f'{BASE}/assets', json=spec('Mirror page', 'webpage', 'https://example.com/?a=1&amp;b=2',
+r = requests.post(f'{BASE}/assets', json=spec(f'Mirror page {RUN}', 'webpage', 'https://example.com/?a=1&amp;b=2',
                                                refresh_interval_s=120, custom_headers={'X-Token': 'abc'},
                                                play_time_from='22:00', play_time_to='06:00', play_days=[5, 6]))
 check('create webpage -> 201', r.status_code == 201, r.text)
@@ -103,9 +105,9 @@ check('refresh_interval_s and custom_headers round-trip',
       page.get('refresh_interval_s') == 120 and page.get('custom_headers') == {'X-Token': 'abc'}, page)
 check('times normalised to HH:MM:SS', page.get('play_time_from') == '22:00:00' and page.get('play_time_to') == '06:00:00', page)
 
-r = requests.post(f'{BASE}/assets', json=spec('Mirror page', 'webpage', 'https://example.org'))
+r = requests.post(f'{BASE}/assets', json=spec(f'Mirror page {RUN}', 'webpage', 'https://example.org'))
 created.append(r.json()['asset_id'])
-check('duplicate name gets a suffix', r.json().get('name') == 'Mirror page-1', r.json().get('name'))
+check('duplicate name gets a suffix', r.json().get('name') == f'Mirror page {RUN}-1', r.json().get('name'))
 
 # PATCH with the controller's patch_body (no duration for an uploaded video)
 patch = {k: v for k, v in spec('Mirror clip (renamed)', 'video', '').items()
@@ -135,7 +137,17 @@ check('memory in MiB', isinstance(i['memory'].get('total'), int) and isinstance(
 r = requests.post(f'{BASE}/display/on')
 check('display power answers 503 (no CEC)', r.status_code == 503 and 'message' in r.json(), r.text)
 r = requests.get(f'{BASE}/assets/control/next')
-check('control answers 501 until gapless supports skipping', r.status_code == 501, r.text)
+check('control next -> "Asset switched"', r.status_code == 200 and r.json() == 'Asset switched', r.text)
+r = requests.get(f'{BASE}/assets/control/previous')
+check('control previous -> 200', r.status_code == 200, r.text)
+r = requests.get(f"{BASE}/assets/control/asset&{video['asset_id']}")
+check('control asset&id -> 200', r.status_code == 200, r.text)
+r = requests.get(f"{BASE}/assets/control/asset&{image['asset_id']}")
+check('control asset&id of an inactive asset -> 404', r.status_code == 404, r.text)
+r = requests.get(f'{BASE}/assets/control/asset&does-not-exist')
+check('control asset&unknown -> 404', r.status_code == 404, r.text)
+r = requests.get(f'{BASE}/assets/control/sideways')
+check('control unknown command -> 400', r.status_code == 400, r.text)
 
 # ---- edge cases of the serializers -----------------------------------------
 

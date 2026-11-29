@@ -1,6 +1,5 @@
 package io.screenly.anthias.android.player
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,79 +13,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github._514sid.gapless.GaplessPlayer
-import io.github._514sid.gapless.GaplessPlayerConfig
+import io.github._514sid.gapless.GaplessWebConfig
+import io.screenly.anthias.BuildConfig
 import kotlinx.coroutines.delay
 
-private const val TAG = "PlayerScreen"
-
 @Composable
-fun PlayerScreen(
-    viewModel: PlayerViewModel
-) {
-    Log.d(TAG, "Composable entered composition")
+fun PlayerScreen(viewModel: PlayerViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val rotation by viewModel.rotation.collectAsStateWithLifecycle()
 
-    val isInitialized by viewModel.isInitialized.collectAsStateWithLifecycle()
-    val assets by viewModel.gaplessAssets.collectAsStateWithLifecycle()
-    val shuffle by viewModel.shuffle.collectAsStateWithLifecycle()
-    val rotation by viewModel.screenRotation.collectAsStateWithLifecycle()
-
-    var minTimeElapsed by remember { mutableStateOf(false) }
-
-    Log.d(
-        TAG,
-        "State update -> initialized=$isInitialized assets=${assets.size} shuffle=$shuffle rotation=$rotation"
-    )
-
+    var warmedUp by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        Log.d(TAG, "Initial delay started (1s warm-up)")
         delay(1000)
-        minTimeElapsed = true
-        Log.d(TAG, "Initial delay finished")
+        warmedUp = true
     }
 
-    LaunchedEffect(isInitialized, minTimeElapsed) {
-        Log.d(
-            TAG,
-            "Ready state check -> initialized=$isInitialized minTimeElapsed=$minTimeElapsed ready=${isInitialized && minTimeElapsed}"
-        )
-    }
+    // Made once: the player is rebuilt whenever its config changes.
+    val webConfig = remember { GaplessWebConfig(enableChromeDebugging = BuildConfig.DEBUG) }
 
-    if (!isInitialized || !minTimeElapsed) {
-        Log.d(
-            TAG,
-            "Showing InitializingPlayerState (init=$isInitialized delay=$minTimeElapsed)"
-        )
-        InitializingPlayerState()
-        return
-    }
-
-    Log.d(TAG, "Rendering GaplessPlayer with assets=${assets.size}")
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-    ) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         GaplessPlayer(
-            assets = assets,
+            controller = viewModel.controller,
+            modifier = Modifier.fillMaxSize(),
             rotation = rotation,
-            shuffle = shuffle,
-            config = GaplessPlayerConfig(
-                preloadThresholdMs = 5000L,
-                tickIntervalMs = 250L
-            ),
-            emptyState = {
-                Log.d(TAG, "EmptyPlayerState shown (assets=0)")
-                EmptyPlayerState()
-            },
-            idleState = {
-                Log.d(TAG, "IdlePlayerState shown")
-                IdlePlayerState()
-            },
-            onEvent = { event ->
-                Log.d(TAG, "GaplessPlayer event -> $event")
-                viewModel.handleEvent(event)
-            }
+            webConfig = webConfig,
         )
+        when {
+            !warmedUp || state == PlaybackScheduler.State.Initializing -> InitializingPlayerState()
+            state == PlaybackScheduler.State.Empty -> EmptyPlayerState()
+            state == PlaybackScheduler.State.Idle -> IdlePlayerState()
+            else -> Unit
+        }
     }
 }

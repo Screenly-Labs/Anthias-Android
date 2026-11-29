@@ -1,6 +1,6 @@
 # Anthias Android
 
-A self-contained Android digital signage player. The app runs a full HTTP server on-device (port 8000) that serves a built-in React management UI and a REST API. Content is played fullscreen using the [Gapless](https://github.com/514sid/gapless) library with seamless, black-frame-free transitions between video, image, and web assets.
+A self-contained Android digital signage player. The app runs a full HTTP server on-device (port 8000) that serves a built-in React management UI and a REST API. Content is played fullscreen using the [Gapless](https://github.com/Screenly-Labs/gapless) library with seamless, black-frame-free transitions between video, image, and web assets.
 
 > **Anthias API:** The app serves the same `/api/v2` and asset model as [Screenly/Anthias](https://github.com/Screenly/Anthias), so tools and scripts written for Anthias work against an Android screen too. [API.md](API.md) lists the differences. Being managed by an Anthias multi-screen controller (pairing over port 8443) is the next step and not in this build yet.
 
@@ -46,6 +46,21 @@ The build pipeline:
 1. Runs `bun install` and `bun run build` in `frontend/`
 2. Copies `frontend/dist/` → `app/src/main/assets/www/`
 3. Compiles and packages the Android app
+
+### Gapless
+
+The player uses [`io.screenly.labs:gapless`](https://github.com/Screenly-Labs/gapless). To build against a version that isn't on Maven Central yet, run `./gradlew :library:publishToMavenLocal` in a gapless checkout and pass an init script that adds `mavenLocal()`:
+
+```kotlin
+// ~/maven-local.gradle
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories { mavenLocal { content { includeGroup("io.screenly.labs") } } }
+}
+```
+
+```bash
+./gradlew --init-script ~/maven-local.gradle assembleDebug
+```
 
 ### Signing
 
@@ -147,7 +162,7 @@ Both scripts download pinned, checksummed releases into `~/.cache`.
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- **Player** — `PlayerViewModel` observes Room DB, converts `AssetEntity` rows to `GaplessAsset` objects, and passes them to `GaplessPlayer`. Playback errors automatically disable the asset and are logged to the DB.
+- **Player** — gapless plays what it is told; the app owns the schedule. `PlaybackScheduler` picks each next asset with `Playlist` (Anthias's order, shuffle and day/time rules), stages it while the current one plays, and cuts when the slot runs out or a video ends. `PlaybackControl` lets the API skip. Assets that fail to play after the library's retries are disabled and logged; ones that fail to load are skipped.
 - **Server** — runs as an Android foreground service (`ServerService`). If port 8000 is already in use, the UI shows a countdown and retries.
 - **Frontend** — served from `app/src/main/assets/www/`. All routes fall through to `index.html` for SPA navigation.
 
