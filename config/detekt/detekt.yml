@@ -7,12 +7,25 @@ naming:
     ignoreAnnotated: ['Composable']
 
 complexity:
+  CyclomaticComplexMethod:
+    # A when that only maps values (MIME types, rotations) is one decision, not many
+    ignoreSimpleWhenEntries: true
+  TooManyFunctions:
+    # Private helpers are how long functions get split up; don't count them against the file
+    ignorePrivate: true
   LongMethod:
     ignoreAnnotated: ['Composable']
   LongParameterList:
     ignoreAnnotated: ['Composable']
+    # Test fixtures like asset(id = ..., order = ...) take many parameters, all defaulted
+    ignoreDefaultParameters: true
 
 style:
+  # Request validation is a row of guard clauses (`if (bad) throw/return ...`) by design
+  ReturnCount:
+    excludeGuardClauses: true
+  ThrowsCount:
+    excludeGuardClauses: true
   MagicNumber:
     # Layout sizes in Compose (16.dp, 0.5f, ...) read better inline
     ignoreAnnotated: ['Composable', 'Preview']
