@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val TAG = "UpdateCheckService"
-private const val GITHUB_API_URL = "https://api.github.com/repos/Screenly/Anthias-Android/releases/latest"
+private const val GITHUB_API_URL = "https://api.github.com/repos/Screenly-Labs/Anthias-Android/releases/latest"
 private const val TIMEOUT_MS = 10_000
 private const val DAILY_INTERVAL_MS = 24L * 60 * 60 * 1_000
 private const val MAX_RETRIES = 5

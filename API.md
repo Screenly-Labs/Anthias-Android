@@ -1,345 +1,247 @@
 # API Reference
 
-Base URL: `http://<device-ip>:8000/api/v1`
+Anthias Android serves **Anthias's `/api/v2`**, the API of [Screenly/Anthias](https://github.com/Screenly/Anthias), so the Anthias web UI's API clients, scripts written against Anthias, and (once pairing lands) an Anthias multi-screen controller can manage an Android screen the same way as a Raspberry Pi.
 
-All request and response bodies are JSON (`Content-Type: application/json`). Errors use the shape:
+Base URL: `http://<device-ip>:8000/api/v2`
+
+Bodies are JSON. Errors use Anthias's shapes:
 
 ```json
-{ "error": "Human-readable message", "detail": "Optional extra context" }
+{ "name": ["This field is required."] }          // a field (400), one entry per field
+{ "error": "Duration must be zero for video assets." }   // asset creation (400)
+{ "detail": "No Asset matches the given query." } // not found and the like
 ```
+
+`scripts/v2_contract_test.py` replays the calls an Anthias controller makes when it publishes, plus the edge cases below, against a running device.
 
 ---
 
-## Validation rules
+## Differences from Anthias
 
-Rules that apply across multiple endpoints are described here once and referenced below.
-
-### Asset ID (`{assetId}`)
-
-- Pattern: `^[a-zA-Z0-9_-]{1,64}$`
-- Any endpoint with `{assetId}` in the path returns `400` if this is not satisfied.
-
-### URI scheme
-
-Allowed schemes depend on the `mimetype` of the asset:
-
-| Mimetype | Allowed URI schemes |
+| | |
 |---|---|
-| `video/*`, `image/*`, web (fallback) | `http`, `https`, `file://`, bare `/` path |
-| `application/x-mpegURL`, `application/vnd.apple.mpegurl`, `application/dash+xml`, `application/vnd.ms-sstr+xml` | `http`, `https` |
-| `application/x-rtsp` | `http`, `https`, `rtsp`, `rtsps` |
+| Authentication | None yet: the API is open on the local network, as on Anthias with authentication off. Turning it on (`auth_backend`) is refused. |
+| `GET /assets/control/{command}` | `501`: the playback library in this build can't skip. Comes with the move to Screenly-Labs/gapless. |
+| `POST /display/{on,off}` | `503` (no HDMI-CEC), as on Anthias without a CEC adapter. |
+| `POST /reboot` | Works when the app is the device owner (see README), `503` otherwise. |
+| `youtube_asset` | Refused. A remote video URL is played directly rather than downloaded. |
+| Asset reachability check | `skip_asset_check` is stored, but URLs aren't checked on create; `is_reachable` is always `true`. |
+| `custom_headers` | Stored and returned; sent with requests once the player moves to Screenly-Labs/gapless. |
+| Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval` is Android's own. |
+| `GET /info` | `under_voltage` and `storage` report `supported: false`; `loadavg` is `null` where Android hides it. The Android details are under `android`. |
+| Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`, pairing. |
 
-A `null` or blank URI always passes. Any URI scheme not listed above for the given `mimetype` returns `400`.
-
-### Date ordering
-
-If both `start_date` and `end_date` are present, `start_date` must not be after `end_date`. Violation returns `400`.
-
-### Local file existence
-
-When `uri` is a local path (starts with `/` or `file://`), the file must exist on the device at the time of the request. Missing files return `400`. This applies to `POST /assets` and `PUT /assets/{assetId}`.
-
-### File name (`X-File-Name` header)
-
-- Pattern: `^[^\\/\x00]{1,256}$`  (no path separators, no null bytes, max 256 chars)
-- Returns `400` if present but invalid.
+Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnail`, `GET /assets/{id}/media`, `/app/*`.
 
 ---
 
 ## Assets
 
-### `GET /assets`
-
-Returns all assets ordered by `play_order`.
-
-**Response** `200` — `Asset[]`
-
----
-
-### `POST /assets`
-
-Creates a new asset appended to the end of the playlist.
-
-**Request body**
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `name` | `string \| null` | `null` | Display name |
-| `uri` | `string \| null` | `null` | Media URL or local path — see [URI scheme](#uri-scheme) |
-| `mimetype` | `string \| null` | `null` | MIME type; determines the renderer — see [MIME types](#mime-types) |
-| `start_date` | `string \| null` | `null` | ISO 8601. Asset will not play before this time |
-| `end_date` | `string \| null` | `null` | ISO 8601. Asset will not play after this time |
-| `duration` | `number \| null` | `null` | Display duration in **ms** (user override). `null` = use `default_duration` |
-| `default_duration` | `number` | `10000` | Auto-detected duration in **ms** (set from video length on upload) |
-| `is_enabled` | `boolean` | `true` | Whether the asset participates in playback |
-| `play_order` | `number` | `0` | Playlist position (overridden to max+1 on create) |
-| `nocache` | `boolean` | `false` | Hint to the renderer to bypass caching |
-| `play_days` | `number[] \| null` | `null` | Days of week: `0`=Mon … `6`=Sun. `null` / absent = every day |
-| `play_time_from` | `string \| null` | `null` | Daily window start: `"HH:mm"` or `"HH:mm:ss"` |
-| `play_time_to` | `string \| null` | `null` | Daily window end. Supports midnight-crossing (e.g., `"22:00"` → `"06:00"`) |
-| `refresh_interval_s` | `number \| null` | `null` | Web assets only — reload interval in **seconds** |
-| `width` | `number \| null` | `null` | Intrinsic width in px (used for aspect ratio before first video frame) |
-| `height` | `number \| null` | `null` | Intrinsic height in px |
-
-**Validation**
-- [URI scheme](#uri-scheme) — `uri` must use an allowed scheme for the given `mimetype`
-- [Local file existence](#local-file-existence) — if `uri` is a local path, the file must exist on device
-- [Date ordering](#date-ordering) — `start_date` must not be after `end_date`
-
-**Response** `201` — `Asset`
-
-**Errors** — `400` with `error` description
-
----
-
-### `GET /assets/{assetId}`
-
-**Validation** — [Asset ID](#asset-id-assetid)
-
-**Response** `200` — `Asset` | `404`
-
----
-
-### `PUT /assets/{assetId}`
-
-Full replacement. Accepts the same body as `POST /assets`.
-
-**Validation**
-- [Asset ID](#asset-id-assetid)
-- [URI scheme](#uri-scheme)
-- [Local file existence](#local-file-existence) — if `uri` is a local path, the file must exist on device
-- [Date ordering](#date-ordering)
-
-**Response** `200` — `Asset` | `404`
-
-**Errors** — `400` with `error` description
-
----
-
-### `PATCH /assets/{assetId}`
-
-Partial update. Omitted fields retain their current value. The URI scheme is validated against the **merged** MIME type (`req.mimetype ?? existing.mimetype`).
-
-**Request body** — any subset of the `POST /assets` fields
-
-**Validation**
-- [Asset ID](#asset-id-assetid)
-- [URI scheme](#uri-scheme) — only checked when `uri` is present in the request body; uses `req.mimetype ?? existing.mimetype` as the effective MIME type
-- [Date ordering](#date-ordering) — evaluated against merged start/end values
-
-**Response** `200` — `Asset` | `404`
-
-**Errors** — `400` with `error` description
-
----
-
-### `DELETE /assets/{assetId}`
-
-Deletes the asset, its cached thumbnail, and all associated playback errors.
-
-**Validation** — [Asset ID](#asset-id-assetid)
-
-**Response** `204` | `404`
-
----
-
-### `GET /assets/{assetId}/content`
-
-Serves the raw file for local assets. Redirects for remote URIs.
-
-**Validation** — [Asset ID](#asset-id-assetid)
-
-**Response**
-- `200` — file content (with correct `Content-Type`)
-- `302` — redirect to the remote URI
-- `403` — local path escapes the app's files directory (path traversal guard)
-- `404` — asset not found or file missing on disk
-- `400` — asset has no URI
-
----
-
-### `GET /assets/{assetId}/thumbnail`
-
-Returns a JPEG thumbnail. Generated synchronously on demand if not already cached.
-
-**Validation** — [Asset ID](#asset-id-assetid)
-
-**Response** `200` image/jpeg | `404` asset not found | `500` thumbnail generation failed
-
----
-
-### `POST /assets/order`
-
-Reorders the entire playlist in one operation.
-
-**Request body**
-
-```json
-{ "ids": ["<assetId>", "<assetId>", "..."] }
-```
-
-Each asset in the list is assigned `play_order = index`.
-
-**Validation** — none beyond JSON parsing (unknown IDs are silently skipped)
-
-**Response** `204`
-
----
-
-### `GET /assets/errors`
-
-Returns all logged playback errors across all assets.
-
-**Response** `200` — `PlaybackError[]`
-
-```json
-[
-  {
-    "id": 1,
-    "assetId": "abc123def456",
-    "assetName": "My Video",
-    "errorMessage": "Decoder init failed",
-    "timestamp": "2026-05-15T12:00:00Z"
-  }
-]
-```
-
----
-
-### `POST /assets/file`
-
-Uploads a raw media file. Returns metadata to be passed into `POST /assets` when creating the asset record.
-
-**Request headers**
-
-| Header | Required | Description |
-|---|---|---|
-| `Content-Type` | Yes | The file's MIME type (e.g., `video/mp4`, `image/jpeg`) |
-| `X-File-Name` | No | Original filename — used to derive extension and final stored name |
-
-**Request body** — raw file bytes
-
-**Validation**
-- [File name](#file-name-x-file-name-header) — `X-File-Name` if present
-- Video codec is probed via `MediaExtractor` and checked against `MediaCodecList`. Unsupported codec → `400`.
-- If neither video metadata nor image dimensions can be extracted → `400`.
-
-**Response** `201` — `FileUploadResponse`
+### The asset object
 
 ```json
 {
-  "uri": "/data/user/0/io.screenly.anthias.android/files/assets/550e8400.mp4",
-  "ext": "mp4",
-  "mimetype": "video/mp4",
-  "width": 1920,
-  "height": 1080,
-  "duration": 30000,
-  "default_duration": 30000
+  "asset_id": "793406aa1fd34b85aa82614004c0e63a",
+  "name": "Lobby loop",
+  "uri": "/storage/emulated/0/Android/data/io.screenly.anthias.android/files/assets/793406aa1fd34b85aa82614004c0e63a.mp4",
+  "start_date": "2026-01-01T00:00:00Z",
+  "end_date": "9999-12-31T23:59:59Z",
+  "duration": 30,
+  "mimetype": "video",
+  "is_enabled": true,
+  "nocache": false,
+  "play_order": 0,
+  "skip_asset_check": false,
+  "skip_ssl_verify": false,
+  "is_active": true,
+  "is_processing": false,
+  "play_days": [1, 2, 3, 4, 5, 6, 7],
+  "play_time_from": null,
+  "play_time_to": null,
+  "is_reachable": true,
+  "last_reachability_check": null,
+  "metadata": { "width": 1920, "height": 1080 },
+  "refresh_interval_s": 0,
+  "custom_headers": {}
 }
 ```
 
-| Field | Description |
+| Field | Notes |
 |---|---|
-| `uri` | Absolute path to the stored file. Pass this as `uri` when calling `POST /assets`. |
-| `ext` | Derived file extension |
-| `mimetype` | Detected MIME type (from extension, or actual video codec MIME for videos) |
-| `width` / `height` | Pixel dimensions (`null` for formats without intrinsic size) |
-| `duration` | Intrinsic video duration in **ms** (`null` for images) |
-| `default_duration` | Effective playback default: video duration, or `device.default_duration × 1000` for images |
+| `duration` | Seconds, 0 to one year. For a video, measured by the device and read-only. |
+| `mimetype` | `image`, `video`, `webpage` or `streaming`. An explicit stream type is also accepted: `application/x-mpegURL`, `application/dash+xml`, `application/vnd.ms-sstr+xml`, `application/x-rtsp`. For `streaming` (and remote `video`) the protocol comes from the URL: `rtsp://`, `.m3u8`, `.mpd`, `/Manifest`. |
+| `start_date`, `end_date` | Required. The asset plays strictly between them. The web UI uses 1970-01-01 and 9999-12-31 for "no start" / "no end". |
+| `play_days` | ISO weekdays, 1 (Mon) to 7 (Sun); at least one. |
+| `play_time_from`, `play_time_to` | Local `HH:MM:SS`, both or neither. When `from` is later than `to` the window runs overnight and belongs to the day it starts. |
+| `is_active` | Enabled, inside the dates, and inside the day/time window, now. |
+| `metadata` | Read-only. `width`/`height` measured on upload, plus `refresh_interval_s` and `headers`. |
+| `refresh_interval_s` | Reload a web page every N seconds (0 = never), at most 86400. |
+| `custom_headers` | Up to 20 request headers for a web page. |
 
-**Errors**
-- `400` — invalid `X-File-Name`
-- `400` — video codec not supported by this device (`detail` lists supported codecs)
-- `400` — file is not a recognised video or image (`detail` lists supported codecs)
-- `500` — disk write failed
+### `GET /assets`
 
----
+All assets, in `play_order`.
 
-## Device Settings
+### `POST /assets`
 
-### `GET /device/settings`
+Required: `name`, `uri`, `start_date`, `end_date`, `duration`, `mimetype`, `is_enabled`. Optional: `ext`, `nocache`, `play_order` (default: last), `skip_asset_check`, `skip_ssl_verify`, `is_processing`, `play_days`, `play_time_from`, `play_time_to`, `refresh_interval_s`, `custom_headers`.
+
+- `uri` is an `http`, `https`, `rtsp` or `rtsps` URL, or the `uri` from `POST /file_asset` (then pass its `ext` too; the file is renamed to `<asset_id><ext>`).
+- A video needs `duration: 0`; the device measures it, or answers `400 {"error": "Could not determine duration of video ..."}`.
+- `&amp;` in `name` and `uri` is turned into `&`; a name already in use gets a suffix (`Lobby-1`).
+
+**Response** `201` with the asset.
+
+### `GET /assets/{asset_id}`
+
+**Response** `200` with the asset, or `404`.
+
+### `PUT /assets/{asset_id}` and `PATCH /assets/{asset_id}`
+
+Fields: `name`, `start_date`, `end_date`, `duration`, `is_enabled`, `nocache`, `play_order`, `skip_asset_check`, `skip_ssl_verify`, `is_processing`, `play_days`, `play_time_from`, `play_time_to`, `refresh_interval_s`, `custom_headers`. PUT requires `name`, `start_date`, `end_date`, `duration` and `is_enabled`; PATCH takes any of them. `uri` and `mimetype` can't change: add a new asset instead. A video's `duration` is ignored. `custom_headers: {}` clears the headers.
+
+**Response** `200` with the asset.
+
+### `DELETE /assets/{asset_id}`
+
+Deletes the asset and its uploaded file. **Response** `204`, or `404`.
+
+### `POST /assets/order`
+
+```json
+{ "ids": "793406aa1fd34b85aa82614004c0e63a,1c5cfa719d1f4a9abae16c983a18903b" }
+```
+
+One comma-separated string. Assets left out keep their `play_order`. **Response** `204`.
+
+### `GET /assets/control/{command}`
+
+`next`, `previous` or `asset&{asset_id}`. **Response** `501` for now (see above).
+
+### `POST /file_asset`
+
+Multipart, the file in the `file_upload` field. Its extension must be an image or video type.
+
+Large files can go in pieces: send `Content-Range: bytes <start>-<end>/<total>` with each piece and, from the second piece on, `X-Upload-Id` with the `upload_id` of the first reply. When the last piece is in, the device checks it can decode the file (the video codec against its decoders, the image with its image decoder) and refuses it otherwise.
 
 **Response** `200`
 
 ```json
+{ "uri": "/storage/.../assets/9f1c....tmp", "ext": ".mp4", "upload_id": "9f1c..." }
+```
+
+`400` for a wrong type, a bad range or an undecodable file; `507` when the device is out of space. Pass `uri` and `ext` to `POST /assets`.
+
+### `GET /assets/{asset_id}/content`
+
+`{"type": "url", "url": "..."}` for a URL asset; `{"type": "file", "filename", "mimetype", "content"}` with the file base64-encoded in `content` for an uploaded one.
+
+### `GET /assets/{asset_id}/media` (Android)
+
+The uploaded file itself, with `Range` support, for previews; a URL asset redirects to its URL.
+
+### `GET /assets/{asset_id}/thumbnail` (Android)
+
+A 320 px JPEG thumbnail of an image or video asset, made on first request.
+
+### `GET /assets/errors` (Android)
+
+Assets that failed to play and were disabled.
+
+```json
+[{ "id": 1, "assetId": "...", "assetName": "Cam", "errorMessage": "Source error", "timestamp": "2026-11-29T10:34:05Z" }]
+```
+
+---
+
+## Device
+
+### `GET /device_settings`
+
+Anthias's settings object, plus `stay_on_top_interval`:
+
+```json
 {
-  "player_name": "Anthias",
+  "player_name": "Lobby",
+  "audio_output": "hdmi",
   "default_duration": 10,
   "default_streaming_duration": 300,
+  "date_format": "mm/dd/yyyy",
+  "timezone": "",
+  "auth_backend": "",
+  "show_splash": false,
+  "default_assets": false,
   "shuffle_playlist": false,
+  "skip_deactivated_asset": true,
+  "use_24_hour_clock": false,
+  "debug_logging": false,
+  "prefer_dark_mode": false,
+  "verify_ssl": true,
   "screen_rotation": 0,
+  "username": "",
+  "display_power_schedule_enabled": false,
+  "display_power_on_time": "08:00",
+  "display_power_off_time": "22:00",
+  "display_power_days": "0,1,2,3,4,5,6",
   "stay_on_top_interval": 10
 }
 ```
 
-| Field | Type | Description |
-|---|---|---|
-| `player_name` | `string` | Display name for this device |
-| `default_duration` | `int` | Default display time in **seconds** for assets without a `duration` override |
-| `default_streaming_duration` | `int` | Default display time in **seconds** for streaming assets |
-| `shuffle_playlist` | `boolean` | Randomise playlist order each cycle |
-| `screen_rotation` | `int` | Content rotation applied to the player: `0`, `90`, `180`, or `270` |
-| `stay_on_top_interval` | `int` | How often (seconds) the app re-asserts itself to the foreground |
+### `PATCH /device_settings`
 
----
+Any of the fields above. `screen_rotation` is 0, 90, 180 or 270; `stay_on_top_interval` 1 to 3600 seconds. **Response** `200 {"message": "Settings were successfully saved."}`.
 
-### `PATCH /device/settings`
+### `GET /info`
 
-Partial update. Omitted fields retain their current value.
-
-**Request body** — any subset of the settings fields above
-
-**Validation**
-- `screen_rotation` must be one of `0`, `90`, `180`, `270` if present
-
-**Response** `200` — updated settings | `400`
-
----
-
-## Device Info
-
-### `GET /device/info`
-
-Returns hardware and runtime diagnostics. Read-only.
-
-**Response** `200`
+Anthias's system information, from Android's system services, with the Android details under `android`:
 
 ```json
 {
-  "device_uptime_s": 3600,
-  "app_uptime_s": 120,
-  "device_manufacturer": "Google",
-  "device_model": "Pixel 6",
-  "android_version": "14",
-  "android_sdk": 34,
-  "hardware": "slider",
-  "board": "slider",
-  "soc_manufacturer": "Google",
-  "soc_model": "Tensor G2",
-  "gpu_vendor": "Imagination Technologies",
-  "gpu_renderer": "PowerVR Rogue GE8300",
-  "ram_usage": 1234567890,
-  "ram_total": 8589934592,
-  "storage_free": 10737418240,
-  "storage_total": 128849018880,
-  "can_draw_overlays": true,
-  "screen_width": 1080,
-  "screen_height": 2340,
-  "physical_width": 1080,
-  "physical_height": 2340,
-  "density_dpi": 420,
-  "is_foreground": true,
-  "is_main_activity_on_top": true
+  "viewlog": "Not yet implemented",
+  "loadavg": null,
+  "free_space": "5.3\u00a0GB",
+  "display_power": "on",
+  "anthias_version": "2026.05.7@android",
+  "device_model": "Amazon AFTKA",
+  "uptime": { "days": 0, "hours": 5.42 },
+  "memory": { "total": 1890, "used": 1100, "free": 790, "shared": 0, "buff": 0, "cache": 0, "available": 790, "low_ram": false },
+  "under_voltage": { "supported": false, "active": false, "seen_since_boot": false, "first_seen": null, "last_seen": null, "count": 0 },
+  "storage": { "supported": false, "status": "unknown" },
+  "up_to_date": true,
+  "ip_addresses": ["http://192.168.1.20:8000"],
+  "mac_address": null,
+  "host_user": null,
+  "time": { "iso": "2026-11-29T14:37:21+04:00", "timezone": "Asia/Dubai", "offset": "UTC+04:00" },
+  "android": {
+    "device_uptime_s": 19512, "app_uptime_s": 84,
+    "device_manufacturer": "Amazon", "device_model": "AFTKA",
+    "android_version": "11", "android_sdk": 30,
+    "hardware": "mt8696", "board": "mt8696", "soc_manufacturer": null, "soc_model": null,
+    "gpu_vendor": "mali", "gpu_renderer": "Mali-G52 MC1",
+    "ram_usage": 1153433600, "ram_total": 1981808640,
+    "storage_free": 5690000000, "storage_total": 6200000000,
+    "can_draw_overlays": true,
+    "screen_width": 1920, "screen_height": 1080, "physical_width": 3840, "physical_height": 2160, "density_dpi": 320,
+    "is_foreground": true, "is_main_activity_on_top": true
+  }
 }
 ```
 
-`gpu_vendor` is read from the `ro.hardware.egl` system property (driver family name, e.g. `"mali"`, `"adreno"`). `gpu_renderer` is the `GL_RENDERER` string queried via a headless EGL context (e.g. `"Mali-G76 MC4"`, `"Adreno (TM) 650"`); `null` if the query fails. All memory and storage values are in bytes. `can_draw_overlays` reflects the Android `SYSTEM_ALERT_WINDOW` permission, required for the stay-on-top service.
+`free_space` uses Django's `filesizeformat` (no-break space), as Anthias does.
+
+### `POST /reboot`
+
+Reboots the device through `DevicePolicyManager`. Needs the app to be the device owner; **response** `200`, or `503 {"message": ...}` otherwise.
+
+### `POST /display/{state}`
+
+`on` or `off`. **Response** `503 {"message": "No HDMI-CEC control available on this device."}`.
 
 ---
 
 ## App Control
 
-### `POST /app/restart`
+### `POST /api/v2/app/restart`
 
 Restarts the app process. The server will be temporarily unavailable while restarting.
 
@@ -347,7 +249,7 @@ Restarts the app process. The server will be temporarily unavailable while resta
 
 ---
 
-### `POST /app/bring-to-front`
+### `POST /api/v2/app/bring-to-front`
 
 Re-asserts the player `Activity` to the top of the window stack immediately, without waiting for the `stay_on_top_interval`.
 
@@ -355,7 +257,7 @@ Re-asserts the player `Activity` to the top of the window stack immediately, wit
 
 ---
 
-### `GET /app/update-check`
+### `GET /api/v2/app/update-check`
 
 Returns the result of the last GitHub release check.
 
@@ -383,15 +285,9 @@ The app polls GitHub Releases once every 24 hours. On failure it retries up to 5
 
 ## Schema
 
-### `GET /openapi.json`
+### `GET /api/v2/openapi.json`
 
-Returns the full OpenAPI 3.0 spec for all `/api/v1` endpoints as JSON.
-
-```
-GET http://<device-ip>:8000/api/v1/openapi.json
-```
-
-The spec includes all paths, operations, parameters, request bodies, and response schemas. You can paste the URL directly into any OpenAPI-compatible tool (Swagger UI, Postman, Insomnia, Scalar, etc.) to get an interactive client.
+The OpenAPI 3.0 spec of everything above. Paste the URL into Swagger UI, Postman, Insomnia or Scalar for an interactive client.
 
 ---
 
@@ -416,62 +312,9 @@ All frames are JSON text:
 |---|---|---|
 | `asset_update` | asset ID or `"*"` | Asset created, updated (PUT/PATCH), or deleted. `"*"` for bulk operations (reorder, multi-delete). |
 | `asset_disabled` | asset ID | Asset `is_enabled` set to `false` via PUT or PATCH. |
+| `settings_update` | `"*"` | Device settings changed. |
 | `now_playing` | asset ID | Player started playing this asset. |
 | `preloading` | asset ID | Player began buffering this asset (~5 s before the current one ends). |
-| `asset_error` | asset ID | A playback error occurred; the asset has been automatically disabled. Retrieve details from `GET /assets/errors`. |
+| `asset_error` | asset ID | A playback error occurred; the asset has been automatically disabled. Retrieve details from `GET /api/v2/assets/errors`. |
 
 ---
-
-## MIME Types
-
-The `mimetype` field on an asset determines which renderer is used and which URI schemes are accepted.
-
-| MIME type | Renderer | Notes |
-|---|---|---|
-| `video/mp4`, `video/webm`, `video/quicktime`, `video/x-matroska`, etc. | ExoPlayer | Device codec support is validated at file upload time |
-| `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic`, `image/avif` | Coil 3 | `FilterQuality.High`, crossfade enabled |
-| `application/x-mpegURL`, `application/vnd.apple.mpegurl` | ExoPlayer HLS | HTTP/HTTPS only |
-| `application/dash+xml`, `application/vnd.ms-sstr+xml` | ExoPlayer DASH / SmoothStreaming | HTTP/HTTPS only |
-| `application/x-rtsp` | ExoPlayer RTSP | Allows `rtsp://` and `rtsps://` in addition to HTTP/HTTPS |
-| Any other type | Android WebView | JS and DOM storage enabled, autoplay allowed |
-
----
-
-## Asset object
-
-Full shape returned by all asset endpoints:
-
-```json
-{
-  "asset_id": "abc123def456abc1",
-  "name": "Promo Video",
-  "uri": "https://example.com/promo.mp4",
-  "mimetype": "video/mp4",
-  "start_date": "2026-06-01T00:00:00Z",
-  "end_date": "2026-12-31T23:59:59Z",
-  "duration": 30000,
-  "default_duration": 30000,
-  "is_enabled": true,
-  "is_active": true,
-  "play_order": 0,
-  "nocache": false,
-  "play_days": [0, 1, 2, 3, 4],
-  "play_time_from": "09:00",
-  "play_time_to": "17:00",
-  "refresh_interval_s": null,
-  "width": 1920,
-  "height": 1080
-}
-```
-
-| Field | Type | Description |
-|---|---|---|
-| `asset_id` | `string` | Hex UUID (no dashes), assigned on creation |
-| `is_enabled` | `boolean` | `false` after a playback error or manual disable |
-| `is_active` | `boolean` | Currently an alias for `is_enabled` |
-| `duration` | `number \| null` | User-set override in ms; `null` = use `default_duration` |
-| `default_duration` | `number` | Auto-detected value in ms (video length, or settings default for images) |
-| `play_days` | `number[] \| null` | `0`=Monday … `6`=Sunday; `null` = every day |
-| `play_time_from` / `play_time_to` | `string \| null` | `"HH:mm"` or `"HH:mm:ss"`; `null` = no restriction; midnight-crossing supported |
-| `refresh_interval_s` | `number \| null` | Web assets only — auto-reload in seconds; `null` = no reload |
-| `start_date` / `end_date` | `string \| null` | ISO 8601; `null` = no date restriction |

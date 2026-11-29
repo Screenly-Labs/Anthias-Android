@@ -2,8 +2,11 @@ package io.screenly.anthias.android.backend.services
 
 import io.screenly.anthias.android.backend.database.DeviceSettingsDao
 import io.screenly.anthias.android.backend.database.DeviceSettingsEntity
-import io.screenly.anthias.android.backend.dto.DeviceSettingsPatchRequest
-import io.screenly.anthias.android.backend.dto.DeviceSettingsResponse
+import io.screenly.anthias.android.backend.dto.DeviceSettingsV2
+import io.screenly.anthias.android.backend.models.DURATION_S_MAX
+import io.screenly.anthias.android.backend.validation.ApiError
+import io.screenly.anthias.android.backend.validation.JsonFields
+import kotlinx.serialization.json.JsonObject
 
 data class DeviceSettings(
     val playerName: String = "Anthias",
@@ -13,6 +16,8 @@ data class DeviceSettings(
     val screenRotation: Int = 0,
     val stayOnTopInterval: Int = 10
 )
+
+private const val STAY_ON_TOP_INTERVAL_S_MAX = 3600L
 
 class DeviceSettingsService(
     private val dao: DeviceSettingsDao
@@ -29,33 +34,45 @@ class DeviceSettingsService(
         }
     }
 
-    fun getSettings(): DeviceSettingsResponse = DeviceSettingsResponse(
+    fun getSettings(): DeviceSettingsV2 = DeviceSettingsV2(
         playerName = settings.playerName,
         defaultDuration = settings.defaultDuration,
         defaultStreamingDuration = settings.defaultStreamingDuration,
         shufflePlaylist = settings.shufflePlaylist,
         screenRotation = settings.screenRotation,
-        stayOnTopInterval = settings.stayOnTopInterval
+        stayOnTopInterval = settings.stayOnTopInterval,
     )
 
-    suspend fun patchSettings(req: DeviceSettingsPatchRequest): Result<DeviceSettingsResponse> {
-        if (req.screenRotation != null && req.screenRotation !in listOf(0, 90, 180, 270)) {
-            return Result.failure(IllegalArgumentException("Invalid rotation value. Must be 0, 90, 180, or 270."))
+    /**
+     * Anthias `UpdateDeviceSettingsSerializerV2`. Settings that have no
+     * meaning on Android are accepted and ignored, except turning on
+     * authentication, which is refused rather than silently not done.
+     */
+    suspend fun patchSettings(body: JsonObject) {
+        val f = JsonFields(body)
+        val rotation = f.long("screen_rotation")?.toInt()
+        if (rotation != null && rotation !in listOf(0, 90, 180, 270)) {
+            throw ApiError.field("screen_rotation", "\"$rotation\" is not a valid choice.")
+        }
+        val authBackend = f.string("auth_backend", allowBlank = true)
+        if (!authBackend.isNullOrEmpty()) {
+            throw ApiError.field("auth_backend", "Authentication is not supported on this device yet.")
         }
 
-        val updatedSettings = settings.copy(
-            playerName = req.playerName ?: settings.playerName,
-            defaultDuration = req.defaultDuration ?: settings.defaultDuration,
-            defaultStreamingDuration = req.defaultStreamingDuration ?: settings.defaultStreamingDuration,
-            shufflePlaylist = req.shufflePlaylist ?: settings.shufflePlaylist,
-            screenRotation = req.screenRotation ?: settings.screenRotation,
-            stayOnTopInterval = req.stayOnTopInterval ?: settings.stayOnTopInterval
+        val updated = settings.copy(
+            playerName = f.string("player_name", allowBlank = true) ?: settings.playerName,
+            defaultDuration = f.long("default_duration", min = 0, max = DURATION_S_MAX)?.toInt()
+                ?: settings.defaultDuration,
+            defaultStreamingDuration = f.long("default_streaming_duration", min = 0, max = DURATION_S_MAX)?.toInt()
+                ?: settings.defaultStreamingDuration,
+            shufflePlaylist = f.boolean("shuffle_playlist") ?: settings.shufflePlaylist,
+            screenRotation = rotation ?: settings.screenRotation,
+            stayOnTopInterval = f.long("stay_on_top_interval", min = 1, max = STAY_ON_TOP_INTERVAL_S_MAX)?.toInt()
+                ?: settings.stayOnTopInterval,
         )
 
-        dao.update(updatedSettings.toEntity())
-        settings = updatedSettings
-
-        return Result.success(getSettings())
+        dao.update(updated.toEntity())
+        settings = updated
     }
 
     private fun DeviceSettingsEntity.toDomain() = DeviceSettings(

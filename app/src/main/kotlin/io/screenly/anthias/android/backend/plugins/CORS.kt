@@ -12,16 +12,17 @@ fun Application.configureCORS() {
 
         allowHeader(HttpHeaders.ContentType)
         allowHeader(HttpHeaders.Authorization)
-        allowHeader("X-File-Name")
+        allowHeader(HttpHeaders.ContentRange)
+        allowHeader("X-Upload-Id")
         allowHeader("X-Requested-With")
-        
+
         allowMethod(HttpMethod.Options)
         allowMethod(HttpMethod.Get)
         allowMethod(HttpMethod.Post)
         allowMethod(HttpMethod.Put)
         allowMethod(HttpMethod.Patch)
         allowMethod(HttpMethod.Delete)
-        
+
         // Explicitly allowing localhost and 127.0.0.1 with any port if anyHost() was not used
         // allowHost("localhost", ports = listOf(80, 443, 3000, 5173, 8000, 8080))
         // allowHost("127.0.0.1", ports = listOf(80, 443, 3000, 5173, 8000, 8080))

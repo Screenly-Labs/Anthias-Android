@@ -3,12 +3,18 @@ package io.screenly.anthias.android.player
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.screenly.anthias.android.backend.database.AppDatabase
-import io.screenly.anthias.android.backend.database.AssetEntity
-import io.screenly.anthias.android.player.repository.PlaybackBroadcaster
-import io.screenly.anthias.android.player.repository.PlayerRepository
 import io.github._514sid.gapless.GaplessAsset
 import io.github._514sid.gapless.GaplessEvent
+import io.screenly.anthias.android.backend.database.AppDatabase
+import io.screenly.anthias.android.backend.database.AssetEntity
+import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
+import io.screenly.anthias.android.backend.models.mediaHeight
+import io.screenly.anthias.android.backend.models.mediaWidth
+import io.screenly.anthias.android.backend.models.playDaysList
+import io.screenly.anthias.android.backend.models.playbackMimeType
+import io.screenly.anthias.android.backend.models.refreshIntervalS
+import io.screenly.anthias.android.player.repository.PlaybackBroadcaster
+import io.screenly.anthias.android.player.repository.PlayerRepository
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -48,8 +54,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun observeAssets() {
         assetDao.observeEnabled()
+            .combine(settingsDao.observeSettings()) { assets, settings ->
+                val fallbackS = (settings?.defaultDuration ?: DEFAULT_DURATION_S).toLong()
+                assets.map { it.toGaplessAsset(fallbackS) }
+            }
             .onEach { assets ->
-                _gaplessAssets.value = assets.mapNotNull { it.toGaplessAsset() }
+                _gaplessAssets.value = assets
                 _isInitialized.value = true
             }.launchIn(viewModelScope)
     }
@@ -76,31 +86,24 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private fun AssetEntity.toGaplessAsset(): GaplessAsset? {
-    val uri = uri ?: return null
-    val mimeType = mimetype ?: return null
-    return GaplessAsset(
-        id = assetId,
-        uri = uri,
-        mimeType = mimeType,
-        durationMs = duration ?: defaultDurationMs,
-        startDate = startDate,
-        endDate = endDate,
-        playDays = parsePlayDays(playDays),
-        playTimeFrom = playTimeFrom,
-        playTimeTo = playTimeTo,
-        width = width,
-        height = height,
-        refreshIntervalMs = refreshIntervalS?.let { it.toLong() * 1000 },
-    )
-}
+/**
+ * Anthias's model → the player. Scheduling is still evaluated by gapless
+ * 0.0.13 from the same fields; the device applies Anthias's rules itself
+ * once it moves to Screenly-Labs/gapless, where the host owns the schedule.
+ */
+private const val DEFAULT_DURATION_S = 10
 
-internal fun parsePlayDays(json: String?): Set<DayOfWeek>? {
-    if (json.isNullOrBlank() || json == "[]" || json == "null") return null
-    return json.trim('[', ']', ' ')
-        .split(',')
-        .mapNotNull { it.trim().toIntOrNull() }
-        .map { DayOfWeek.of(it + 1) }
-        .toSet()
-        .takeIf { it.isNotEmpty() }
-}
+private fun AssetEntity.toGaplessAsset(fallbackDurationS: Long): GaplessAsset = GaplessAsset(
+    id = assetId,
+    uri = uri,
+    mimeType = playbackMimeType(),
+    durationMs = (if (duration > 0) duration else fallbackDurationS.coerceAtLeast(1)) * MILLIS_PER_SECOND,
+    startDate = startDate,
+    endDate = endDate,
+    playDays = playDaysList().map(DayOfWeek::of).toSet(),
+    playTimeFrom = playTimeFrom,
+    playTimeTo = playTimeTo,
+    width = mediaWidth(),
+    height = mediaHeight(),
+    refreshIntervalMs = refreshIntervalS().takeIf { it > 0 }?.let { it * MILLIS_PER_SECOND },
+)
