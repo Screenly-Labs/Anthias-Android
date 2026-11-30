@@ -13,10 +13,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.coroutines.executeAsync
 import java.net.HttpURLConnection.HTTP_ACCEPTED
 import java.net.HttpURLConnection.HTTP_FORBIDDEN
 import java.net.URI
@@ -24,7 +20,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 /**
@@ -39,6 +34,8 @@ class ManagementService(
 ) {
     /** Called when the state changes, so the 8443 listener and the status connection follow it. */
     var onChange: (ManagementStore.State) -> Unit = {}
+
+    private val joinClient = JoinClient()
 
     @Volatile var joinInProgress = false
         private set
@@ -159,27 +156,19 @@ class ManagementService(
         status()
     }
 
-    /**
-     * Posts the join request to the controller, over TLS pinned to the join information's fingerprint.
-     * executeAsync cancels the HTTP call when the join is cancelled, instead of leaving it to time out.
-     */
+    /** Posts the join request to the controller, over TLS pinned to the join information's fingerprint. */
     private suspend fun sendJoin(info: JoinInfo, payload: JsonObject): JsonObject = try {
-        val client = PinnedTls.okHttp(info.fingerprint) {
-            readTimeout(JOIN_READ_TIMEOUT_S, TimeUnit.SECONDS)
-            callTimeout(JOIN_CALL_TIMEOUT_S, TimeUnit.SECONDS)
-        }
-        val request = Request.Builder()
-            .url(info.url + JOIN_PATH)
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        client.newCall(request).executeAsync().use { response ->
-            val body = response.body.string()
-            if (response.code != HTTP_ACCEPTED) throw bad(joinFailureReason(response.code, body))
-            runCatching { Json.parseToJsonElement(body).jsonObject }.getOrDefault(JsonObject(emptyMap()))
-        }
+        val (code, body) = joinClient.post(info.url + JOIN_PATH, info.fingerprint, payload.toString())
+        if (code != HTTP_ACCEPTED) throw bad(joinFailureReason(code, body))
+        runCatching { Json.parseToJsonElement(body).jsonObject }.getOrDefault(JsonObject(emptyMap()))
     } catch (e: ApiError) {
         abortJoin()
         throw e
+    } catch (e: JoinClient.CancelledException) {
+        // Leave or Remove cancelled it and has already cleared the state; clearing it again here
+        // could wipe a join started since.
+        Log.i(TAG, "Join ${info.url}: cancelled")
+        throw bad("The join was cancelled.").also { it.initCause(e) }
     } catch (e: SSLException) {
         Log.w(TAG, "Join ${info.url}: TLS/pin failure", e)
         abortJoin()
@@ -320,6 +309,8 @@ class ManagementService(
 
     /** `DELETE /pairing` from the controller (removed, or the request was rejected), or Leave here. */
     fun leave(reason: String) {
+        // A join still waiting on the controller is stopped now, not left to time out.
+        if (joinClient.cancel()) Log.i(TAG, "Cancelled the join in flight: $reason")
         if (store.state == ManagementStore.State.NONE && !joinInProgress) return
         Log.i(TAG, "Leaving management: $reason")
         joinInProgress = false
@@ -408,7 +399,5 @@ class ManagementService(
         private const val MAX_REQUEST_ID_LEN = 64
         private const val TOKEN_BYTES = 32
         private const val SHORT_FINGERPRINT_LEN = 8
-        private const val JOIN_READ_TIMEOUT_S = 60L
-        private const val JOIN_CALL_TIMEOUT_S = 75L
     }
 }
