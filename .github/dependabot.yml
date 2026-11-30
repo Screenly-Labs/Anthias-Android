@@ -40,6 +40,15 @@ updates:
       bun:
         patterns:
           - "*"
+    ignore:
+      # typescript-eslint doesn't support TypeScript 7 yet ("typescript-eslint
+      # does not support TS 7.0"), so lint fails; move when it does.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Node's type definitions follow the Node major the tooling runs on;
+      # moving to a new one is a deliberate change, not a routine bump.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # ci.yml and release.yml pin actions to commit SHAs; Dependabot updates
   # the SHA and the version comment together.
