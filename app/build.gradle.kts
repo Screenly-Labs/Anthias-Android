@@ -81,7 +81,9 @@ ksp {
 }
 
 // Uploads need an org auth token. Without one (local builds, PR CI) the build
-// still embeds the mapping and source bundle ids, it just doesn't upload them.
+// still embeds the mapping id, it just doesn't upload the mapping. Source
+// context is only bundled with a token: the plugin's upload task runs whenever
+// a bundle is made, whatever autoUploadSourceContext says, and fails without one.
 val sentryAuthToken: String? = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
 
 sentry {
@@ -92,7 +94,7 @@ sentry {
     includeProguardMapping = true
     autoUploadProguardMapping = sentryAuthToken != null
 
-    includeSourceContext = true
+    includeSourceContext = sentryAuthToken != null
     autoUploadSourceContext = sentryAuthToken != null
 
     autoInstallation {
