@@ -54,6 +54,8 @@ adb shell dpm set-device-owner io.screenly.anthias.android/io.screenly.anthias.a
 
 To give the box back to its own launcher, factory-reset it. (`adb shell dpm remove-active-admin` only works on builds marked `testOnly`.)
 
+Device owner also lets the API reboot the box; see [Rebooting remotely](#rebooting-remotely-device-owner).
+
 ### Home app
 
 Anthias declares itself a home app (`CATEGORY_HOME`). Press Home and pick Anthias with **Always**, or set it under *Settings → Apps → Default apps → Home app*. The wording varies by box, and some TV launchers hide the choice. Over adb:
@@ -257,7 +259,7 @@ Port 8443 is not affected: there the controller's token and certificate are the 
 
 ## Rebooting remotely (device owner)
 
-`POST /api/v2/reboot` uses Android's `DevicePolicyManager`, which only the device owner may call. On a dedicated signage device with no accounts set up, make Anthias the device owner once over adb:
+`POST /api/v2/reboot` uses Android's `DevicePolicyManager`, which only the device owner may call. On a dedicated signage device with no accounts set up, make Anthias the device owner once over adb (this also keeps the player on screen; see [Device owner](#device-owner)):
 
 ```bash
 adb shell dpm set-device-owner io.screenly.anthias.android/io.screenly.anthias.android.receiver.AnthiasDeviceAdminReceiver
