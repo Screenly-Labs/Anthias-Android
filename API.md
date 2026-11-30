@@ -20,16 +20,15 @@ Bodies are JSON. Errors use Anthias's shapes:
 
 | | |
 |---|---|
-| Authentication | None yet: the API is open on the local network, as on Anthias with authentication off. Turning it on (`auth_backend`) is refused. |
-| `GET /assets/control/{command}` | `501`: the playback library in this build can't skip. Comes with the move to Screenly-Labs/gapless. |
 | `POST /display/{on,off}` | `503` (no HDMI-CEC), as on Anthias without a CEC adapter. |
 | `POST /reboot` | Works when the app is the device owner (see README), `503` otherwise. |
 | `youtube_asset` | Refused. A remote video URL is played directly rather than downloaded. |
 | Asset reachability check | `skip_asset_check` is stored, but URLs aren't checked on create; `is_reachable` is always `true`. |
-| `custom_headers` | Stored and returned; sent with requests once the player moves to Screenly-Labs/gapless. |
+| `custom_headers` | Sent with the request for a web page (and each refresh), as Anthias does; not with its scripts and images. |
 | Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval` is Android's own. |
 | `GET /info` | `under_voltage` and `storage` report `supported: false`; `loadavg` is `null` where Android hides it. The Android details are under `android`. |
-| Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`, pairing. |
+| Authentication | Optional, as on Anthias: with sign-in on, port 8000 needs a session cookie (`/api/v2/auth/login`) or HTTP Basic. Port 8443 (management) needs the controller's token, and its client certificate once approved. API tokens aren't available. |
+| Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`. |
 
 Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnail`, `GET /assets/{id}/media`, `/app/*`.
 
@@ -116,7 +115,7 @@ One comma-separated string. Assets left out keep their `play_order`. **Response*
 
 ### `GET /assets/control/{command}`
 
-`next`, `previous` or `asset&{asset_id}`. **Response** `501` for now (see above).
+`next`, `previous`, or `asset&{asset_id}` to show that asset now. **Response** `200 "Asset switched"`; `404` for an asset that isn't in the playlist or isn't active now, `400` for another command, `503` when the player isn't running.
 
 ### `POST /file_asset`
 
@@ -236,6 +235,60 @@ Reboots the device through `DevicePolicyManager`. Needs the app to be the device
 ### `POST /display/{state}`
 
 `on` or `off`. **Response** `503 {"message": "No HDMI-CEC control available on this device."}`.
+
+---
+
+## Sign-in
+
+Turned on and off with `PATCH /device_settings`, using Anthias's fields:
+
+```json
+{ "auth_backend": "auth_basic", "username": "operator", "password": "…", "password_2": "…" }
+```
+
+Changing the username or password, or turning sign-in off (`"auth_backend": ""`), also needs `"current_password"`. A password must be at least 8 characters, not only digits and not the username. `GET /device_settings` reports `auth_backend` and `username`.
+
+With sign-in on, everything under `/api/` (except `/api/v2/auth/...`) and the `/ws` live updates answer **401** without credentials: either the session cookie or `Authorization: Basic …`. The UI's own files stay public; the UI shows its sign-in form.
+
+| Call | |
+|---|---|
+| `GET /api/v2/auth/status` | `{enabled, authenticated, username}` (Android) |
+| `POST /api/v2/auth/login` | `{username, password}` → sets the `anthias_session` cookie. **401** wrong credentials, **429** after 5 failures in a row (for a minute). (Android) |
+| `POST /api/v2/auth/logout` | Ends the session. (Android) |
+
+---
+
+## Multi-screen management
+
+### Port 8443 (the controller)
+
+While the screen is joining, waiting for approval or managed, it listens on **port 8443** with its identity certificate, as Anthias does. A controller calls the same `/api/v2` endpoints there with `Authorization: Bearer <token>` (the token the screen gave it when joining); once approved, the TLS handshake also requires the controller's client certificate. Endpoints only served there:
+
+| Call | Purpose |
+|---|---|
+| `POST /api/v2/pairing/certificate` | The approval: `{certificate, ca_certificate, crl, controller_name, controller_certificate}`. Later also certificate renewals. **204**. |
+| `DELETE /api/v2/pairing` | The controller removes this screen, or rejects its request. **204**; the screen leaves management. |
+| `GET /api/v2/pairing` | `{managed, controller_name}` |
+
+While managed, port 8000's `/api/...` answers **403** except `/api/v2/management`.
+
+### `GET /api/v2/management` (Android)
+
+```json
+{ "state": "pending", "managed": false, "controller_name": "Lobby controller",
+  "controller_url": "https://192.168.1.10/screens/", "check_code": "K7QX-4MRA-2ZTD",
+  "screen_fingerprint": "66475c87…", "port": 8443 }
+```
+
+`state` is `none`, `pending` (waiting for approval; compare `check_code` with the one on the controller) or `approved`.
+
+### `POST /api/v2/management/join` (Android)
+
+`{"join_info": "anthias-join:…", "screen_host": "192.168.1.20"}` (`screen_host` optional). Needs sign-in to be on, as on Anthias. Asks the controller to add this screen; the controller calls back on port 8443 before it answers. **200** with the state, or **400** with the reason (wrong or expired join information, certificate mismatch, controller unreachable).
+
+### `POST /api/v2/management/leave` (Android)
+
+Withdraws a request or leaves management: forgets the controller's token and certificates and closes port 8443. **200** with the state.
 
 ---
 

@@ -2,7 +2,7 @@ package io.screenly.anthias.android.backend
 
 import io.screenly.anthias.android.backend.database.AssetEntity
 import io.screenly.anthias.android.backend.database.migrations.Migration1To2
-import io.screenly.anthias.android.backend.models.FOREVER_MS
+import io.screenly.anthias.android.backend.models.FOREVER_US
 import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.models.normalizeTime
 import io.screenly.anthias.android.backend.models.playDaysList
@@ -27,7 +27,7 @@ class AnthiasV2ModelTest {
         from: String? = null,
         to: String? = null,
         start: Long = 0,
-        end: Long = FOREVER_MS,
+        end: Long = FOREVER_US,
         enabled: Boolean = true,
     ) = AssetEntity(
         assetId = "a", name = "a", uri = "https://example.com", mimetype = "webpage",
@@ -42,8 +42,8 @@ class AnthiasV2ModelTest {
     @Test
     fun disabledOrOutsideDatesIsInactive() {
         assertFalse(asset(enabled = false).isActive(at(27, 12), zone))
-        assertFalse(asset(end = at(27, 11).toEpochMilli()).isActive(at(27, 12), zone))
-        assertFalse(asset(start = at(27, 13).toEpochMilli()).isActive(at(27, 12), zone))
+        assertFalse(asset(end = at(27, 11).toEpochMilli() * 1000).isActive(at(27, 12), zone))
+        assertFalse(asset(start = at(27, 13).toEpochMilli() * 1000).isActive(at(27, 12), zone))
         assertTrue(asset().isActive(at(27, 12), zone))
     }
 
@@ -106,11 +106,26 @@ class AnthiasV2ModelTest {
 
     @Test
     fun datesParseLikeDrf() {
-        val expected = at(27, 12).toEpochMilli()
+        val expected = at(27, 12).toEpochMilli() * 1000
         assertEquals(expected, JsonFields.parseDateTime("2026-11-27T12:00:00Z"))
         assertEquals(expected, JsonFields.parseDateTime("2026-11-27T12:00:00+00:00"))
         assertEquals(expected, JsonFields.parseDateTime("2026-11-27T16:00:00+04:00"))
         assertEquals(expected, JsonFields.parseDateTime("2026-11-27T12:00:00"))
         assertNull(JsonFields.parseDateTime("27/11/2026"))
+    }
+
+    @Test
+    fun datesKeepMicroseconds() {
+        val us = JsonFields.parseDateTime("2026-07-14T16:51:46.327238+00:00")!!
+        assertEquals(
+            "2026-07-14T16:51:46.327238Z",
+            io.screenly.anthias.android.backend.models.instantOfMicros(us).toString()
+        )
+        assertEquals(
+            "2026-07-14T16:51:46Z",
+            io.screenly.anthias.android.backend.models.instantOfMicros(
+                JsonFields.parseDateTime("2026-07-14T16:51:46Z")!!
+            ).toString()
+        )
     }
 }

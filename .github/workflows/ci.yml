@@ -20,6 +20,7 @@ jobs:
       contents: read
       security-events: write # upload the lint SARIF
       actions: read # upload-sarif reads the workflow run
+      packages: read # gapless from GitHub Packages
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +42,8 @@ jobs:
       # Lint fails on anything not in app/lint-baseline.xml, warnings included
       - name: Unit tests, debug build and lint
         run: ./gradlew :app:testDebugUnitTest assembleDebug lint
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload test reports
         if: always()

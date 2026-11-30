@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
+import android.provider.Settings
 import io.screenly.anthias.BuildConfig
+import io.screenly.anthias.android.AnthiasApplication
 import io.screenly.anthias.android.backend.server.SERVER_PORT
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -69,6 +71,9 @@ class InfoService(
             "display_power" to JsonPrimitive(if (power.isInteractive) "on" else "off"),
             "anthias_version" to JsonPrimitive("${BuildConfig.VERSION_NAME}@android"),
             "device_model" to JsonPrimitive("${Build.MANUFACTURER} ${Build.MODEL}".trim()),
+            // Online but not showing anything: the player is behind another app, and may have no way back
+            "is_foreground" to JsonPrimitive(AnthiasApplication.isForeground),
+            "can_draw_overlays" to JsonPrimitive(Settings.canDrawOverlays(context)),
             "uptime" to buildJsonObject {
                 put("days", uptime.toDays())
                 // The hours past the last whole day, to two decimals
@@ -98,6 +103,14 @@ class InfoService(
                 put("status", "unknown")
             },
         )
+    }
+
+    /** The warnings a controller shows (`controller/health.py problems`): low disk and low memory. */
+    fun warnings(): Set<String> = buildSet {
+        if (StatFs(File(assetDir).path).availableBytes < LOW_DISK_BYTES) add("low_disk")
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mem = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+        if (mem.availMem < LOW_MEMORY_BYTES) add("low_memory")
     }
 
     /** Apps can't read /proc/loadavg on most Android versions; null then. */
@@ -134,6 +147,8 @@ class InfoService(
             "UTC" + if (now.offset.totalSeconds == 0) "+00:00" else now.offset.id
 
         private const val BYTES_PER_KIB = 1024.0
+        private const val LOW_DISK_BYTES = 1L shl 30 // 1 GiB
+        private const val LOW_MEMORY_BYTES = 64L shl 20 // 64 MiB
         private const val MINUTES_PER_HOUR = 60.0
         private const val MIB_SHIFT = 20
 

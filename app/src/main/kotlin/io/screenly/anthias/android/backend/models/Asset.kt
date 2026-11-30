@@ -1,6 +1,5 @@
 package io.screenly.anthias.android.backend.models
 
-import android.webkit.MimeTypeMap
 import io.screenly.anthias.android.backend.database.AssetEntity
 import io.screenly.anthias.android.backend.validation.RequestValidators
 import kotlinx.serialization.json.Json
@@ -21,8 +20,11 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
-/** "No end date": 9999-12-31T23:59:59Z. */
+/** "No end date": 9999-12-31T23:59:59Z (milliseconds; database version 1 to 2 only). */
 const val FOREVER_MS = 253_402_300_799_000L
+
+/** "No end date": 9999-12-31T23:59:59Z, in microseconds like the stored dates. */
+const val FOREVER_US = FOREVER_MS * MICROS_PER_MILLI
 
 /** Same caps as Anthias (`app/models.py`). */
 const val DURATION_S_MAX = 365L * 24 * 60 * 60
@@ -32,8 +34,6 @@ const val MAX_ASSET_HEADERS = 20
 /** ISO weekdays, 1 (Monday) to 7 (Sunday), as Anthias stores them in `play_days`. */
 val ISO_DAYS: IntRange = DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value
 val ALL_DAYS: List<Int> = ISO_DAYS.toList()
-
-const val MILLIS_PER_SECOND = 1000L
 
 private val TIME_OF_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
@@ -77,8 +77,8 @@ val AssetEntity.isLocalFile: Boolean get() = uri.startsWith("/")
  * (from > to) belongs to the day it starts on.
  */
 fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
-    val nowMs = now.toEpochMilli()
-    if (!isEnabled || nowMs <= startDate || nowMs >= endDate) return false
+    val nowUs = now.toEpochMicros()
+    if (!isEnabled || nowUs <= startDate || nowUs >= endDate) return false
 
     val local = ZonedDateTime.ofInstant(now, zone)
     val weekday = local.dayOfWeek.value
@@ -97,27 +97,17 @@ fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.sys
 }
 
 /**
- * The MIME type the player needs. Anthias stores a coarse type, so the
- * protocol of a stream comes from its URI and the container of a file
- * from its extension (via Android's own MIME table).
+ * The stream type to tell the player, or null to let it work the format
+ * out itself (it recognises files, `.m3u8`, `.mpd`, `.ism` and `rtsp://`).
+ * Only an explicitly chosen stream type is passed on, for a stream whose
+ * URL doesn't show what it is.
  */
-fun AssetEntity.playbackMimeType(): String {
-    if ('/' in mimetype) return mimetype // explicit MIME (stream type picked in the UI)
-    val lowerUri = uri.lowercase()
-    val path = lowerUri.substringBefore('?').substringBefore('#')
-    val ext = path.substringAfterLast('.', "")
-    fun fromExt(prefix: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-        ?.takeIf { it.startsWith(prefix) } ?: "$prefix*"
-    return when (mimetype) {
-        "image" -> fromExt("image/")
-        "webpage" -> "text/html"
-        "video", "streaming" -> when {
-            lowerUri.startsWith("rtsp://") || lowerUri.startsWith("rtsps://") -> "application/x-rtsp"
-            ext == "m3u8" -> "application/x-mpegURL"
-            ext == "mpd" -> "application/dash+xml"
-            path.endsWith("/manifest") || ext == "ism" || ext == "isml" -> "application/vnd.ms-sstr+xml"
-            else -> fromExt("video/")
-        }
-        else -> if ("video" in mimetype) fromExt("video/") else "text/html"
-    }
-}
+fun AssetEntity.streamMimeType(): String? = mimetype.takeIf { it in STREAM_MIME_TYPES }
+
+val STREAM_MIME_TYPES = setOf(
+    "application/x-mpegURL",
+    "application/vnd.apple.mpegurl",
+    "application/dash+xml",
+    "application/vnd.ms-sstr+xml",
+    "application/x-rtsp",
+)

@@ -1,4 +1,7 @@
-import type { Asset, AssetCreate, AssetUpdate, DeviceSettings, DeviceSettingsPatch, FileAssetResponse, Info, PlaybackError, UpdateInfo } from './types'
+import type { Asset, AssetCreate, AssetUpdate, AuthSettingsPatch, AuthStatus, DeviceSettings, DeviceSettingsPatch, FileAssetResponse, Info, Management, PlaybackError, UpdateInfo } from './types'
+
+/** Fired when an API call answers 401. */
+export const UNAUTHORIZED_EVENT = 'anthias-unauthorized'
 
 /** Upload piece size; the same as Anthias's controller uses. */
 const CHUNK_SIZE = 8 * 1024 * 1024
@@ -8,6 +11,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   if (init?.body != null) headers.set('Content-Type', 'application/json')
   const res = await fetch(url, { ...init, headers })
+  // Signed out (or the session expired): let the sign-in gate take over.
+  if (res.status === 401 && !url.includes('/auth/')) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
   if (!res.ok) {
     const body = await res.text().catch(() => '')
     throw new Error(errorMessage(body) || `HTTP ${res.status}`)
@@ -119,5 +124,25 @@ export const api = {
         body: JSON.stringify(data),
       }),
     getInfo: () => request<Info>(`${config.apiBase}/info`),
+  },
+
+  management: {
+    get: () => request<Management>(`${config.apiBase}/management`),
+    join: (joinInfo: string, screenHost: string) =>
+      request<Management>(`${config.apiBase}/management/join`, {
+        method: 'POST',
+        body: JSON.stringify({ join_info: joinInfo, screen_host: screenHost }),
+      }),
+    leave: () => request<Management>(`${config.apiBase}/management/leave`, { method: 'POST' }),
+  },
+
+  auth: {
+    status: () => request<AuthStatus>(`${config.apiBase}/auth/status`),
+    login: (username: string, password: string) =>
+      request<AuthStatus>(`${config.apiBase}/auth/login`, { method: 'POST', body: JSON.stringify({ username, password }) }),
+    logout: () => request<AuthStatus>(`${config.apiBase}/auth/logout`, { method: 'POST' }),
+    /** Turn sign-in on or off, or change the credentials (Anthias's device-settings fields). */
+    update: (data: AuthSettingsPatch) =>
+      request<{ message: string }>(`${config.apiBase}/device_settings`, { method: 'PATCH', body: JSON.stringify(data) }),
   },
 }

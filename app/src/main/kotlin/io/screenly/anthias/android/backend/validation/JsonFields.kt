@@ -1,6 +1,7 @@
 package io.screenly.anthias.android.backend.validation
 
 import io.ktor.http.HttpStatusCode
+import io.screenly.anthias.android.backend.models.toEpochMicros
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -82,7 +83,7 @@ class JsonFields(private val body: JsonObject) {
         return n
     }
 
-    /** ISO 8601; a value without an offset is UTC, like DRF's `default_timezone=UTC`. */
+    /** ISO 8601, as epoch microseconds; a value without an offset is UTC, like DRF's `default_timezone=UTC`. */
     fun dateTime(name: String, required: Boolean = false): Long? {
         val s = string(name, required) ?: return null
         return parseDateTime(s) ?: throw ApiError.field(
@@ -104,14 +105,15 @@ class JsonFields(private val body: JsonObject) {
     }
 
     companion object {
+        /** Epoch microseconds; anything finer is dropped, as Python's datetime does. */
         fun parseDateTime(s: String): Long? = try {
-            Instant.parse(s).toEpochMilli()
+            Instant.parse(s).toEpochMicros()
         } catch (_: DateTimeParseException) {
             try {
-                OffsetDateTime.parse(s).toInstant().toEpochMilli()
+                OffsetDateTime.parse(s).toInstant().toEpochMicros()
             } catch (_: DateTimeParseException) {
                 try {
-                    LocalDateTime.parse(s).toInstant(ZoneOffset.UTC).toEpochMilli()
+                    LocalDateTime.parse(s).toInstant(ZoneOffset.UTC).toEpochMicros()
                 } catch (_: DateTimeParseException) {
                     null
                 }

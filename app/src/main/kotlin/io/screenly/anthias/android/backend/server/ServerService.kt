@@ -9,18 +9,18 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import io.ktor.server.engine.EmbeddedServer
 import io.screenly.anthias.android.AnthiasApplication
 import io.screenly.anthias.android.MainActivity
-import io.screenly.anthias.android.backend.database.AppDatabase
 import io.screenly.anthias.android.backend.services.OrphanFileCleanupService
 import io.screenly.anthias.android.backend.services.TelemetryService
-import io.ktor.server.engine.EmbeddedServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class ServerService : LifecycleService() {
 
     private var server: EmbeddedServer<*, *>? = null
+    private var managementRef: Management? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -41,7 +41,7 @@ class ServerService : LifecycleService() {
                     AnthiasApplication.serverState.value = ServerState.PortInUse(SERVER_PORT)
                     return@launch
                 }
-                val (builtServer, updateCheckService) = buildServer(
+                val (builtServer, updateCheckService, management) = buildServer(
                     db = app.database,
                     filesDir = filesDir,
                     context = this@ServerService,
@@ -49,6 +49,10 @@ class ServerService : LifecycleService() {
                 server = builtServer
                 server?.start(wait = false)
                 AnthiasApplication.serverState.value = ServerState.Running
+
+                managementRef = management
+                management.service.onChange = { management.sync(this) }
+                management.sync(this)
 
                 OrphanFileCleanupService(
                     dao = app.database.assetDao(),
@@ -69,6 +73,10 @@ class ServerService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        managementRef?.let {
+            it.push.stop()
+            it.m2m.stop()
+        }
         server?.stop(gracePeriodMillis = 500, timeoutMillis = 1000)
         server = null
         super.onDestroy()
@@ -87,7 +95,8 @@ class ServerService : LifecycleService() {
 
     private fun buildNotification(): Notification {
         val openApp = PendingIntent.getActivity(
-            this, 0,
+            this,
+            0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )

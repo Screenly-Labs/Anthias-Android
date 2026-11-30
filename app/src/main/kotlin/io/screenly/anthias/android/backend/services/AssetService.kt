@@ -12,6 +12,7 @@ import io.screenly.anthias.android.backend.models.MAX_ASSET_HEADERS
 import io.screenly.anthias.android.backend.models.MILLIS_PER_SECOND
 import io.screenly.anthias.android.backend.models.REFRESH_INTERVAL_S_MAX
 import io.screenly.anthias.android.backend.models.customHeaders
+import io.screenly.anthias.android.backend.models.instantOfMicros
 import io.screenly.anthias.android.backend.models.isActive
 import io.screenly.anthias.android.backend.models.isLocalFile
 import io.screenly.anthias.android.backend.models.isVideo
@@ -330,8 +331,8 @@ fun AssetEntity.toV2(now: Instant = Instant.now()) = AssetV2(
     assetId = assetId,
     name = name,
     uri = uri,
-    startDate = Instant.ofEpochMilli(startDate).toString(),
-    endDate = Instant.ofEpochMilli(endDate).toString(),
+    startDate = instantOfMicros(startDate).toString(),
+    endDate = instantOfMicros(endDate).toString(),
     duration = duration,
     mimetype = mimetype,
     isEnabled = isEnabled,

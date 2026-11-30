@@ -1,5 +1,7 @@
 import { NavLink } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../api'
+import { AUTH_KEY } from '../queries/auth'
 import { AssetForm } from './AssetForm'
 import { ErrorDetailModal } from './ErrorDetailModal'
 import { PreviewModal } from './PreviewModal'
@@ -60,6 +62,24 @@ function Modals() {
   )
 }
 
+function SignOut() {
+  const queryClient = useQueryClient()
+  const { data } = useQuery({ queryKey: AUTH_KEY, queryFn: api.auth.status })
+  if (!data?.enabled) return null
+  return (
+    <button
+      type="button"
+      className="nav-link"
+      style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+      onClick={async () => {
+        queryClient.setQueryData(AUTH_KEY, await api.auth.logout())
+      }}
+    >
+      Sign out
+    </button>
+  )
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--color-bg)' }}>
@@ -78,6 +98,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <NavLink to="/system-info" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
               System Info
             </NavLink>
+            <SignOut />
           </div>
         </div>
       </nav>
