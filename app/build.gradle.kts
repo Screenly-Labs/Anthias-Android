@@ -16,7 +16,10 @@ android {
         }
     }
     namespace = "io.screenly.labs.anthias"
-    compileSdk = 37
+    // Compose 1.13 (BOM 2026.11) needs android-37.1 or later to compile against
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "io.screenly.labs.anthias"
@@ -63,7 +66,6 @@ android {
         lintConfig = file("lint.xml")
         warningsAsErrors = true
         abortOnError = true
-        sarifReport = true
         // These report newer releases of AGP and libraries, so they would fail the build whenever
         // something upstream ships, with no change here. Updating dependencies is a separate job.
         disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
@@ -113,7 +115,7 @@ sentry {
 
 val bunPath = "${System.getProperty("user.home")}/.bun/bin/bun"
 
-val installFrontend by tasks.registering(Exec::class) {
+val installFrontend = tasks.register<Exec>("installFrontend") {
     workingDir = rootProject.file("frontend")
     commandLine(bunPath, "install")
 
@@ -121,7 +123,7 @@ val installFrontend by tasks.registering(Exec::class) {
     outputs.dir(rootProject.file("frontend/node_modules"))
 }
 
-val buildFrontend by tasks.registering(Exec::class) {
+val buildFrontend = tasks.register<Exec>("buildFrontend") {
     dependsOn(installFrontend)
     workingDir = rootProject.file("frontend")
     commandLine(bunPath, "run", "build")
@@ -132,7 +134,7 @@ val buildFrontend by tasks.registering(Exec::class) {
     outputs.dir(rootProject.file("frontend/dist"))
 }
 
-val copyFrontendAssets by tasks.registering(Copy::class) {
+val copyFrontendAssets = tasks.register<Copy>("copyFrontendAssets") {
     dependsOn(buildFrontend)
     from(rootProject.file("frontend/dist"))
     into(project.file("src/main/assets/www"))
@@ -172,6 +174,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
     // Pinned HTTPS and the status WebSocket to a multi-screen controller.
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp-coroutines:5.5.1")
     // Only to build signing requests and read certificate names and CRL numbers;
     // keys, TLS and signature checks use the platform's own crypto.
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")

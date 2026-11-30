@@ -16,6 +16,7 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.coroutines.executeAsync
 import java.net.HttpURLConnection.HTTP_ACCEPTED
 import java.net.HttpURLConnection.HTTP_FORBIDDEN
 import java.net.URI
@@ -158,8 +159,11 @@ class ManagementService(
         status()
     }
 
-    /** Posts the join request to the controller, over TLS pinned to the join information's fingerprint. */
-    private fun sendJoin(info: JoinInfo, payload: JsonObject): JsonObject = try {
+    /**
+     * Posts the join request to the controller, over TLS pinned to the join information's fingerprint.
+     * executeAsync cancels the HTTP call when the join is cancelled, instead of leaving it to time out.
+     */
+    private suspend fun sendJoin(info: JoinInfo, payload: JsonObject): JsonObject = try {
         val client = PinnedTls.okHttp(info.fingerprint) {
             readTimeout(JOIN_READ_TIMEOUT_S, TimeUnit.SECONDS)
             callTimeout(JOIN_CALL_TIMEOUT_S, TimeUnit.SECONDS)
@@ -168,8 +172,8 @@ class ManagementService(
             .url(info.url + JOIN_PATH)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+        client.newCall(request).executeAsync().use { response ->
+            val body = response.body.string()
             if (response.code != HTTP_ACCEPTED) throw bad(joinFailureReason(response.code, body))
             runCatching { Json.parseToJsonElement(body).jsonObject }.getOrDefault(JsonObject(emptyMap()))
         }
