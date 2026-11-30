@@ -105,7 +105,7 @@ fun Route.fileAssetRoute(assetDir: String) {
                     result = storePart(part, target, range, id)
                 }
             } finally {
-                part.dispose()
+                part.release()
             }
         }
 
