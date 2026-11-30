@@ -1,0 +1,53 @@
+# Weekly version updates, one grouped PR per ecosystem, as in Screenly/Anthias.
+# Security updates come on top of these once Dependabot security updates are
+# turned on in the repository settings.
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  # build.gradle.kts, app/build.gradle.kts, settings.gradle.kts and the
+  # Gradle wrapper.
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      gradle:
+        patterns:
+          - "*"
+    ignore:
+      # gapless is bumped on purpose with its releases, and comes from
+      # GitHub Packages, which Dependabot can't read without a token.
+      - dependency-name: "io.screenly.labs:*"
+      # AGP and Kotlin majors are deliberate migrations, not something to
+      # ride in on a routine grouped bump. Minor and patch updates still
+      # come through.
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "com.android.tools.build:gradle"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin:*"
+        update-types: ["version-update:semver-major"]
+
+  # frontend/package.json and frontend/bun.lock
+  - package-ecosystem: "bun"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    groups:
+      bun:
+        patterns:
+          - "*"
+
+  # ci.yml and release.yml pin actions to commit SHAs; Dependabot updates
+  # the SHA and the version comment together.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
