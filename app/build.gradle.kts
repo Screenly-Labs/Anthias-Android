@@ -8,6 +8,12 @@ plugins {
 }
 
 android {
+    packaging {
+        resources {
+            // BouncyCastle's three jars each carry the same licence files and an OSGi manifest.
+            excludes += setOf("META-INF/LICENSE.md", "META-INF/LICENSE.txt", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        }
+    }
     namespace = "io.screenly.anthias"
     compileSdk = 37
 
@@ -53,6 +59,7 @@ android {
         // Existing findings live in the baseline; anything new, warnings included, fails the build.
         // To accept the current state again: delete lint-baseline.xml and run ./gradlew lint.
         baseline = file("lint-baseline.xml")
+        lintConfig = file("lint.xml")
         warningsAsErrors = true
         abortOnError = true
         sarifReport = true
@@ -131,6 +138,11 @@ dependencies {
 
     implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
+    // Pinned HTTPS and the status WebSocket to a multi-screen controller.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Only to build signing requests and read certificate names and CRL numbers;
+    // keys, TLS and signature checks use the platform's own crypto.
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
 
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-cio:$ktorVersion")

@@ -2,7 +2,8 @@ package io.screenly.anthias.android.backend.services
 
 import io.screenly.anthias.android.backend.database.AssetEntity
 import io.screenly.anthias.android.backend.dto.AssetV2
-import io.screenly.anthias.android.backend.models.FOREVER_MS
+import io.screenly.anthias.android.backend.models.FOREVER_US
+import io.screenly.anthias.android.backend.models.toEpochMicros
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,6 +28,7 @@ class AssetV2MappingTest {
     private val now = Instant.parse("2026-06-01T12:00:00Z")
 
     private fun entity(
+        startDate: Instant = Instant.parse("2026-01-01T00:00:00Z"),
         metadata: String = "{}",
         playDays: String = "[1,2,3,4,5,6,7]",
         playTimeFrom: String? = null,
@@ -38,8 +40,8 @@ class AssetV2MappingTest {
         name = "Clock",
         uri = "https://example.com/clock",
         mimetype = "webpage",
-        startDate = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
-        endDate = FOREVER_MS,
+        startDate = startDate.toEpochMicros(),
+        endDate = FOREVER_US,
         duration = 15,
         isEnabled = isEnabled,
         nocache = true,
@@ -73,13 +75,20 @@ class AssetV2MappingTest {
     }
 
     @Test
-    fun `epoch milliseconds are returned as ISO-8601 instants`() {
+    fun `stored dates are returned as ISO-8601 instants`() {
         val v2 = entity(lastCheck = Instant.parse("2026-05-31T23:59:59.500Z").toEpochMilli()).toV2(now)
 
         assertEquals("2026-01-01T00:00:00Z", v2.startDate)
         assertEquals("9999-12-31T23:59:59Z", v2.endDate)
         assertEquals("2026-05-31T23:59:59.500Z", v2.lastReachabilityCheck)
         assertNull(entity().toV2(now).lastReachabilityCheck)
+    }
+
+    @Test
+    fun `stored dates keep their microseconds`() {
+        val v2 = entity(startDate = Instant.parse("2026-01-01T00:00:00.123456Z")).toV2(now)
+
+        assertEquals("2026-01-01T00:00:00.123456Z", v2.startDate)
     }
 
     @Test

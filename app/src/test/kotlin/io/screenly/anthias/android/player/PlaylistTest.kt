@@ -1,7 +1,7 @@
 package io.screenly.anthias.android.player
 
 import io.screenly.anthias.android.backend.database.AssetEntity
-import io.screenly.anthias.android.backend.models.FOREVER_MS
+import io.screenly.anthias.android.backend.models.FOREVER_US
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,7 +18,7 @@ class PlaylistTest {
         id: String,
         order: Int,
         days: String = "[1,2,3,4,5,6,7]",
-        end: Long = FOREVER_MS,
+        end: Long = FOREVER_US,
         start: Long = 0,
         from: String? = null,
         to: String? = null,
@@ -42,8 +42,12 @@ class PlaylistTest {
 
     @Test
     fun skipsAssetsOutsideTheirWindow() {
-        val p =
-            playlist(asset("a", 0), asset("monday", 1, days = "[1]"), asset("expired", 2, end = 1000), asset("d", 3))
+        val p = playlist(
+            asset("a", 0),
+            asset("monday", 1, days = "[1]"),
+            asset("expired", 2, end = 1000),
+            asset("d", 3)
+        )
         assertEquals("d", p.next("a", now)?.assetId)
         assertEquals("a", p.next("d", now)?.assetId)
     }
@@ -149,9 +153,9 @@ class PlaylistTest {
 
     @Test
     fun nextChangeIsTheSoonestStartWindowOrMidnight() {
-        val nowMs = now.toEpochMilli()
+        val nowUs = now.toEpochMilli() * 1000
         assertNull(playlist(asset("a", 0)).msUntilNextChange(now))
-        assertEquals(10_000L, playlist(asset("a", 0, start = nowMs + 10_000)).msUntilNextChange(now))
+        assertEquals(10_000L, playlist(asset("a", 0, start = nowUs + 10_000_000)).msUntilNextChange(now))
         // A window opening at 12:30 today, it being 12:00.
         assertEquals(30 * 60_000L, playlist(asset("a", 0, from = "12:30:00", to = "13:00:00")).msUntilNextChange(now))
         // A window that opened at 09:00 opens again tomorrow at 09:00.
@@ -162,12 +166,11 @@ class PlaylistTest {
         // Monday only: the next chance is midnight.
         assertEquals(12 * 3_600_000L, playlist(asset("a", 0, days = "[1]")).msUntilNextChange(now))
         // The soonest wins; expired assets don't count.
-        val p =
-            playlist(
-                asset("a", 0, start = nowMs + 60_000),
-                asset("b", 1, start = nowMs + 5_000, end = 1000),
-                asset("c", 2, start = nowMs + 20_000)
-            )
+        val p = playlist(
+            asset("a", 0, start = nowUs + 60_000_000),
+            asset("b", 1, start = nowUs + 5_000_000, end = 1000),
+            asset("c", 2, start = nowUs + 20_000_000)
+        )
         assertEquals(20_000L, p.msUntilNextChange(now))
     }
 }

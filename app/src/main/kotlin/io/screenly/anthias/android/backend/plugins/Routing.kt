@@ -29,11 +29,14 @@ import io.screenly.anthias.android.backend.routes.assets.assetsErrorsRoute
 import io.screenly.anthias.android.backend.routes.assets.assetsListRoute
 import io.screenly.anthias.android.backend.routes.assets.assetsOrderRoute
 import io.screenly.anthias.android.backend.routes.assets.fileAssetRoute
+import io.screenly.anthias.android.backend.routes.auth.authRoutes
 import io.screenly.anthias.android.backend.routes.device.deviceSettingsGetRoute
 import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchRoute
 import io.screenly.anthias.android.backend.routes.device.displayPowerRoute
 import io.screenly.anthias.android.backend.routes.device.infoRoute
 import io.screenly.anthias.android.backend.routes.device.rebootRoute
+import io.screenly.anthias.android.backend.routes.management.managementRoutes
+import io.screenly.anthias.android.backend.routes.management.pairingRoutes
 import io.screenly.anthias.android.backend.routes.openApiSpecRoute
 import io.screenly.anthias.android.backend.server.Services
 import io.screenly.anthias.android.backend.services.WebSocketService
@@ -92,6 +95,9 @@ fun Application.configureRouting(services: Services, filesDir: String, assetMana
             infoRoute(services.info)
             rebootRoute(services.deviceControl)
             displayPowerRoute()
+            authRoutes(services.auth)
+            managementRoutes(services.management.service)
+            pairingRoutes(services.management.service)
             openApiSpecRoute()
         }
 

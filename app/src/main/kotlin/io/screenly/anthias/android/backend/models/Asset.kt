@@ -20,8 +20,11 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
-/** "No end date": 9999-12-31T23:59:59Z. */
+/** "No end date": 9999-12-31T23:59:59Z (milliseconds; database version 1 to 2 only). */
 const val FOREVER_MS = 253_402_300_799_000L
+
+/** "No end date": 9999-12-31T23:59:59Z, in microseconds like the stored dates. */
+const val FOREVER_US = FOREVER_MS * MICROS_PER_MILLI
 
 /** Same caps as Anthias (`app/models.py`). */
 const val DURATION_S_MAX = 365L * 24 * 60 * 60
@@ -31,8 +34,6 @@ const val MAX_ASSET_HEADERS = 20
 /** ISO weekdays, 1 (Monday) to 7 (Sunday), as Anthias stores them in `play_days`. */
 val ISO_DAYS: IntRange = DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value
 val ALL_DAYS: List<Int> = ISO_DAYS.toList()
-
-const val MILLIS_PER_SECOND = 1000L
 
 private val TIME_OF_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
@@ -76,8 +77,8 @@ val AssetEntity.isLocalFile: Boolean get() = uri.startsWith("/")
  * (from > to) belongs to the day it starts on.
  */
 fun AssetEntity.isActive(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
-    val nowMs = now.toEpochMilli()
-    if (!isEnabled || nowMs <= startDate || nowMs >= endDate) return false
+    val nowUs = now.toEpochMicros()
+    if (!isEnabled || nowUs <= startDate || nowUs >= endDate) return false
 
     val local = ZonedDateTime.ofInstant(now, zone)
     val weekday = local.dayOfWeek.value

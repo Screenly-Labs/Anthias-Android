@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Bouncy Castle's own classes include trust managers for its tests and tools; Anthias doesn't use them.
+         The app's trust managers are checked by CustomX509TrustManager and OpenGrep. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore path="**/bcpkix-jdk18on-*.jar" />
+        <ignore path="**/bcprov-jdk18on-*.jar" />
+    </issue>
+</lint>
