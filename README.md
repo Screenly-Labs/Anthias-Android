@@ -49,7 +49,14 @@ The build pipeline:
 
 ### Gapless
 
-The player uses [`io.screenly.labs:gapless`](https://github.com/Screenly-Labs/gapless). To build against a version that isn't on Maven Central yet, run `./gradlew :library:publishToMavenLocal` in a gapless checkout and pass an init script that adds `mavenLocal()`:
+The player uses [`io.screenly.labs:gapless`](https://github.com/Screenly-Labs/gapless). The build looks for it on Maven Central first, then on [GitHub Packages](https://github.com/Screenly-Labs/gapless/packages), which needs credentials even for public packages. CI uses the workflow's `GITHUB_TOKEN`. For a local build, put a GitHub username and a classic personal access token with the `read:packages` scope in `~/.gradle/gradle.properties`, never in the repo:
+
+```properties
+gpr.user=your-github-username
+gpr.key=ghp_...
+```
+
+To build against a version that isn't published anywhere yet, run `./gradlew :library:publishToMavenLocal` in a gapless checkout and pass an init script that adds `mavenLocal()`:
 
 ```kotlin
 // ~/maven-local.gradle

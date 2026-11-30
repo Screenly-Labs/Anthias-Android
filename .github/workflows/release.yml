@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: read # gapless from GitHub Packages
     strategy:
       matrix:
         include:
@@ -46,6 +47,7 @@ jobs:
 
       - run: ./gradlew ${{ matrix.task }} --build-cache --parallel --no-daemon
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
