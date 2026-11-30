@@ -142,15 +142,15 @@ tasks.named("preBuild") {
     dependsOn(copyFrontendAssets)
 }
 
-val ktorVersion = "3.5.0"
-val roomVersion = "2.8.4"
+val ktorVersion = "3.6.2"
+val roomVersion = "2.8.5"
 val media3Version = "1.11.1"
-val coilVersion = "3.4.0"
+val coilVersion = "3.6.3"
 
 dependencies {
     implementation("io.screenly.labs:gapless:2026.11.0")
 
-    val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
 
     implementation("androidx.compose.ui:ui")
@@ -171,7 +171,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:$coilVersion")
     implementation("io.coil-kt.coil3:coil-network-okhttp:$coilVersion")
     // Pinned HTTPS and the status WebSocket to a multi-screen controller.
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     // Only to build signing requests and read certificate names and CRL numbers;
     // keys, TLS and signature checks use the platform's own crypto.
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
@@ -190,7 +190,7 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -199,7 +199,7 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
-    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.lifecycle:lifecycle-service:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
