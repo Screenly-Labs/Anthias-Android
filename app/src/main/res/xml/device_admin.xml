@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Device owner rights are what allow DevicePolicyManager.reboot(); no extra policies are needed. -->
+<!-- Device owner rights alone allow lock-task mode, a persistent home app and DevicePolicyManager.reboot();
+     no extra policies are needed. -->
 <device-admin>
     <uses-policies />
 </device-admin>
