@@ -5,12 +5,52 @@ on:
     tags:
       - 'v[0-9]*'
 
+# Nothing by default; each job asks for what it uses. Only the release
+# job can write to the repo, so the builds (which run Gradle plugins and
+# `bun install`) never hold a token that can publish.
+permissions: {}
+
 jobs:
-  build:
-    name: Build ${{ matrix.ext }}
+  # Runs before anything is built. A tag that disagrees with versionName
+  # would publish an APK that reports a different version from its release.
+  version:
+    name: Check version
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag matches versionName
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          expected="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName \"$expected\" in app/build.gradle.kts. Bump versionName (and versionCode) or retag."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: The tagged commit is on master
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::Tag $GITHUB_REF_NAME points at a commit that is not on master."
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.ext }}
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       packages: read # gapless from GitHub Packages
     strategy:
       matrix:
@@ -23,29 +63,29 @@ jobs:
             path: app/build/outputs/bundle/release/app-release.aab
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+      # No build cache: a release must not be built from outputs some
+      # earlier run left in the Actions cache.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-read-only: false
+          cache-disabled: true
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lockb') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
+      - name: Decode signing keystore
+        run: echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
 
-      - run: echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.jks"
-
-      - run: ./gradlew ${{ matrix.task }} --build-cache --parallel --no-daemon
+      - run: ./gradlew ${{ matrix.task }} --parallel --no-daemon
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
@@ -55,13 +95,39 @@ jobs:
           # Uploads the R8 mapping and source context to Sentry
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
-      - run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          SAFE="${VERSION//./-}"
-          ARTIFACT_NAME="anthias-${SAFE}.${{ matrix.ext }}"
-          echo "ARTIFACT_NAME=${ARTIFACT_NAME}" >> "$GITHUB_ENV"
-          cp "${{ matrix.path }}" "${ARTIFACT_NAME}"
+      - name: Name the artifact after the version
+        run: |
+          mkdir dist
+          cp "${{ matrix.path }}" "dist/anthias-${VERSION//./-}.${{ matrix.ext }}"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
 
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: ${{ env.ARTIFACT_NAME }}
+          name: dist-${{ matrix.ext }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and generate its notes
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create release
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

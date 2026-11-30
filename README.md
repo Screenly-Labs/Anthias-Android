@@ -129,7 +129,16 @@ If no signing config is provided, the release build is unsigned.
 
 ### CI/CD
 
-Pushing a tag matching `v[0-9]*` (e.g., `v2026.05.1`) triggers the GitHub Actions release workflow, which builds a signed APK and AAB and attaches them to the GitHub release.
+Every pull request and push to `master` runs the **CI** workflow: unit tests, a debug build and Android lint, plus the frontend's lint and build.
+
+Releases are published from git tags:
+
+1. Bump `versionName` and `versionCode` in `app/build.gradle.kts` in a PR.
+2. Merge it.
+3. Push a signed tag `v<versionName>` on `master` (e.g. `git tag -s v2026.11.0 -m v2026.11.0 && git push origin v2026.11.0`).
+4. Let the **Release** workflow create the release; never create it by hand. It checks the tag against `versionName`, builds the signed APK and AAB, and creates the GitHub Release with generated notes and both files attached.
+
+See [VERSIONING.md](VERSIONING.md#releasing) for details.
 
 ### Crash reporting
 
@@ -147,7 +156,7 @@ This project uses [Calendar Versioning](https://calver.org): `YYYY.0M.SEQ`
 
 - `SEQ` resets to `0` at the start of each month and increments per release
 - `versionCode` is a separate monotonically increasing integer
-- Current version: `2026.05.1`
+- Current version: see the [latest release](https://github.com/Screenly-Labs/Anthias-Android/releases/latest)
 
 See [VERSIONING.md](VERSIONING.md) for full details.
 
