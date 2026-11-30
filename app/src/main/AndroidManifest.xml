@@ -64,6 +64,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- adb-only: android.permission.DUMP is held by the shell, never granted to apps. -->
+        <receiver
+            android:name="io.screenly.anthias.android.receiver.ResetAuthReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="io.screenly.anthias.android.RESET_AUTH" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name="io.screenly.anthias.android.receiver.AnthiasDeviceAdminReceiver"
             android:exported="true"

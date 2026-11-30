@@ -28,6 +28,9 @@ import io.screenly.anthias.android.backend.routes.assets.assetsErrorsSpec
 import io.screenly.anthias.android.backend.routes.assets.assetsListSpec
 import io.screenly.anthias.android.backend.routes.assets.assetsOrderSpec
 import io.screenly.anthias.android.backend.routes.assets.fileAssetSpec
+import io.screenly.anthias.android.backend.routes.auth.authLoginSpec
+import io.screenly.anthias.android.backend.routes.auth.authLogoutSpec
+import io.screenly.anthias.android.backend.routes.auth.authStatusSpec
 import io.screenly.anthias.android.backend.routes.device.deviceSettingsGetSpec
 import io.screenly.anthias.android.backend.routes.device.deviceSettingsPatchSpec
 import io.screenly.anthias.android.backend.routes.device.displayPowerSpec
@@ -50,6 +53,7 @@ private val allSpecs = listOf(
     assetMediaSpec, assetThumbnailSpec, assetsErrorsSpec,
     appRestartSpec, appBringToFrontSpec, appUpdateCheckSpec,
     // Multi-screen management
+    authStatusSpec, authLoginSpec, authLogoutSpec,
     managementStatusSpec, managementJoinSpec, managementLeaveSpec, pairingCertificateSpec, pairingSpec,
 )
 
@@ -212,6 +216,11 @@ private val componentSchemas: Map<String, JsonElement> = buildMap {
             "port" to intSchema(),
         )
     )
+    put(
+        "AuthStatus",
+        objectSchema("enabled" to boolSchema(), "authenticated" to boolSchema(), "username" to stringSchema())
+    )
+    put("Login", objectSchema("username" to stringSchema(), "password" to stringSchema()))
     put("ManagementJoin", objectSchema("join_info" to stringSchema(), "screen_host" to stringSchema()))
     put(
         "Info",

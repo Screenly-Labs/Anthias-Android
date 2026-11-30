@@ -20,8 +20,11 @@ data class DeviceSettings(
 private const val STAY_ON_TOP_INTERVAL_S_MAX = 3600L
 
 class DeviceSettingsService(
-    private val dao: DeviceSettingsDao
+    private val dao: DeviceSettingsDao,
+    private val auth: AuthService,
 ) {
+    /** Whether this screen is joining or managed by a controller; set once management exists. */
+    var managementActive: () -> Boolean = { false }
 
     @Volatile private var settings = DeviceSettings()
 
@@ -41,6 +44,8 @@ class DeviceSettingsService(
         shufflePlaylist = settings.shufflePlaylist,
         screenRotation = settings.screenRotation,
         stayOnTopInterval = settings.stayOnTopInterval,
+        authBackend = if (auth.enabled) "auth_basic" else "",
+        username = auth.username,
     )
 
     /**
@@ -54,10 +59,12 @@ class DeviceSettingsService(
         if (rotation != null && rotation !in listOf(0, 90, 180, 270)) {
             throw ApiError.field("screen_rotation", "\"$rotation\" is not a valid choice.")
         }
-        val authBackend = f.string("auth_backend", allowBlank = true)
-        if (!authBackend.isNullOrEmpty()) {
-            throw ApiError.field("auth_backend", "Authentication is not supported on this device yet.")
+        if (f.string("auth_backend", allowBlank = true) == "" && auth.enabled && managementActive()) {
+            throw ApiError.error(
+                "This screen is joining or managed by a controller, which needs authentication. Leave management first."
+            )
         }
+        auth.applySettings(f)
 
         val updated = settings.copy(
             playerName = f.string("player_name", allowBlank = true) ?: settings.playerName,
