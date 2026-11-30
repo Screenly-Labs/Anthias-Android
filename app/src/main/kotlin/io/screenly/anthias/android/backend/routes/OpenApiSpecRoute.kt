@@ -201,6 +201,7 @@ private val componentSchemas: Map<String, JsonElement> = buildMap {
             "display_power_off_time" to stringSchema(),
             "display_power_days" to stringSchema(),
             "stay_on_top_interval" to intSchema(),
+            "analytics_opt_out" to boolSchema(),
         )
     )
     put("Message", objectSchema("message" to stringSchema()))

@@ -7,6 +7,7 @@ import android.os.Bundle
 import io.screenly.anthias.android.backend.database.AppDatabase
 import io.screenly.anthias.android.backend.server.ServerService
 import io.screenly.anthias.android.backend.server.ServerState
+import io.screenly.anthias.android.crash.CrashReporting
 import io.screenly.anthias.android.service.StayOnTopServiceStarter
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.lang.ref.WeakReference
@@ -16,6 +17,7 @@ class AnthiasApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporting.update(this)
         startTimeMs = System.currentTimeMillis()
 
         startForegroundService(Intent(this, ServerService::class.java))

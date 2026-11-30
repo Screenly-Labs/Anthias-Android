@@ -54,7 +54,7 @@ class TelemetryService(
     }
 
     private suspend fun sendTelemetry() {
-        if (isOnCooldown()) return
+        if (UsageStatistics.isOptedOut(context) || isOnCooldown()) return
 
         val payload = buildPayload()
 

@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("io.sentry.android.gradle")
 }
 
 android {
@@ -77,6 +78,35 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Uploads need an org auth token. Without one (local builds, PR CI) the build
+// still embeds the mapping and source bundle ids, it just doesn't upload them.
+val sentryAuthToken: String? = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
+
+sentry {
+    org = "screenly-labs"
+    projectName = "anthias-android"
+    authToken = sentryAuthToken
+
+    includeProguardMapping = true
+    autoUploadProguardMapping = sentryAuthToken != null
+
+    includeSourceContext = true
+    autoUploadSourceContext = sentryAuthToken != null
+
+    autoInstallation {
+        enabled = true
+    }
+
+    // Bytecode instrumentation would turn OkHttp calls and Logcat lines into
+    // breadcrumbs carrying asset URLs and file paths, so it stays off.
+    tracingInstrumentation {
+        enabled = false
+    }
+
+    // The plugin's own usage reporting to Sentry, not the app's.
+    telemetry = false
 }
 
 val bunPath = "${System.getProperty("user.home")}/.bun/bin/bun"

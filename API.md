@@ -157,7 +157,7 @@ Assets that failed to play and were disabled.
 
 ### `GET /device_settings`
 
-Anthias's settings object, plus `stay_on_top_interval`:
+Anthias's settings object, plus Android's own `stay_on_top_interval` and `analytics_opt_out` (`true` stops the daily usage-statistics ping and crash reporting):
 
 ```json
 {
@@ -182,7 +182,8 @@ Anthias's settings object, plus `stay_on_top_interval`:
   "display_power_on_time": "08:00",
   "display_power_off_time": "22:00",
   "display_power_days": "0,1,2,3,4,5,6",
-  "stay_on_top_interval": 10
+  "stay_on_top_interval": 10,
+  "analytics_opt_out": false
 }
 ```
 

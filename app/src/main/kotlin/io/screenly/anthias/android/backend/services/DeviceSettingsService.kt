@@ -1,11 +1,13 @@
 package io.screenly.anthias.android.backend.services
 
+import android.content.Context
 import io.screenly.anthias.android.backend.database.DeviceSettingsDao
 import io.screenly.anthias.android.backend.database.DeviceSettingsEntity
 import io.screenly.anthias.android.backend.dto.DeviceSettingsV2
 import io.screenly.anthias.android.backend.models.DURATION_S_MAX
 import io.screenly.anthias.android.backend.validation.ApiError
 import io.screenly.anthias.android.backend.validation.JsonFields
+import io.screenly.anthias.android.crash.CrashReporting
 import kotlinx.serialization.json.JsonObject
 
 data class DeviceSettings(
@@ -22,6 +24,7 @@ private const val STAY_ON_TOP_INTERVAL_S_MAX = 3600L
 class DeviceSettingsService(
     private val dao: DeviceSettingsDao,
     private val auth: AuthService,
+    private val context: Context,
 ) {
     /** Whether this screen is joining or managed by a controller; set once management exists. */
     var managementActive: () -> Boolean = { false }
@@ -46,6 +49,7 @@ class DeviceSettingsService(
         stayOnTopInterval = settings.stayOnTopInterval,
         authBackend = if (auth.enabled) "auth_basic" else "",
         username = auth.username,
+        analyticsOptOut = UsageStatistics.isOptedOut(context),
     )
 
     /**
@@ -80,6 +84,12 @@ class DeviceSettingsService(
 
         dao.update(updated.toEntity())
         settings = updated
+
+        // Kept outside Room so it can be read before Sentry starts
+        f.boolean("analytics_opt_out")?.let {
+            UsageStatistics.setOptedOut(context, it)
+            CrashReporting.update(context)
+        }
     }
 
     private fun DeviceSettingsEntity.toDomain() = DeviceSettings(

@@ -21,6 +21,7 @@ export default function Settings() {
   const [shufflePlaylist, setShufflePlaylist] = useState(false)
   const [screenRotation, setScreenRotation] = useState('0')
   const [stayOnTopInterval, setStayOnTopInterval] = useState('10')
+  const [analyticsOptOut, setAnalyticsOptOut] = useState(false)
 
   const isDirty = settings !== null && (
     playerName !== settings.player_name ||
@@ -28,7 +29,8 @@ export default function Settings() {
     defaultStreamingDuration !== String(settings.default_streaming_duration) ||
     shufflePlaylist !== settings.shuffle_playlist ||
     screenRotation !== String(settings.screen_rotation) ||
-    stayOnTopInterval !== String(settings.stay_on_top_interval)
+    stayOnTopInterval !== String(settings.stay_on_top_interval) ||
+    analyticsOptOut !== settings.analytics_opt_out
   )
 
   const blocker = useBlocker(isDirty && !saving)
@@ -50,6 +52,7 @@ export default function Settings() {
         setShufflePlaylist(s.shuffle_playlist)
         setScreenRotation(String(s.screen_rotation))
         setStayOnTopInterval(String(s.stay_on_top_interval))
+        setAnalyticsOptOut(s.analytics_opt_out)
       })
       .catch(() => useToastStore.getState().push('Failed to load settings', 'error'))
       .finally(() => setLoading(false))
@@ -66,6 +69,7 @@ export default function Settings() {
       shuffle_playlist: shufflePlaylist,
       screen_rotation: parseInt(screenRotation) || 0,
       stay_on_top_interval: parseInt(stayOnTopInterval) || 10,
+      analytics_opt_out: analyticsOptOut,
     }
 
     try {
@@ -190,6 +194,25 @@ export default function Settings() {
             How often the app checks if it's in the foreground.
             <strong> Note:</strong> Requires the <strong>"Display over other apps" (Overlay)</strong> permission on the device.
           </p>
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <h2 className="settings-section__title">Privacy</h2>
+        <div className="form-group flex items-center justify-between">
+          <div>
+            <label className="form-label mb-0">Send usage statistics and crash reports</label>
+            <p className="form-hint">
+              A daily anonymous usage ping, and crash and error reports with URLs, file paths and IP addresses removed.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!analyticsOptOut}
+            className={`app-switch ${!analyticsOptOut ? 'app-switch--on' : ''}`}
+            onClick={() => setAnalyticsOptOut(v => !v)}
+          />
         </div>
       </div>
 
