@@ -8,7 +8,7 @@ A self-contained Android digital signage player. The app runs a full HTTP server
 
 ## Features
 
-- **Gapless playback** — video (MP4, HLS, DASH, RTSP), images, and web pages transition without black frames
+- **Gapless playback** — video (MP4, HLS, DASH, RTSP), images, and web pages transition without black frames, through [gapless](https://github.com/Screenly-Labs/gapless). Seamless video-to-video cuts need two hardware decoders at once; boxes that can't do that fall back to hard cuts, where the last frame holds while the next clip starts. Animated WebP needs Android 9 or newer (older versions show its first frame), and web pages are limited by the device's system WebView. See gapless's README for the details.
 - **Smart scheduling** — per-asset date range, day-of-week, and time-of-day windows (including midnight-crossing)
 - **Built-in management UI** — React frontend served directly from the app; accessible from any browser on the same network
 - **Embedded HTTP server** — Ktor CIO on port 8000; no external server required
@@ -16,7 +16,10 @@ A self-contained Android digital signage player. The app runs a full HTTP server
 - **Device settings** — screen rotation, shuffle, default durations, player name
 - **Playback error tracking** — failed assets are automatically disabled and errors are stored for review
 - **Real-time updates** — WebSocket pushes state changes to all connected clients instantly
-- **Crash reporting** — crashes and errors go to Sentry unless usage statistics are turned off (see [Crash reporting](#crash-reporting))
+- **Multi-screen management** — an Anthias controller can join, manage and remove the screen (see [below](#multi-screen-management-joining-an-anthias-controller))
+- **Sign-in** — optional username and password for the web UI and API (see [Sign-in](#sign-in))
+- **Kiosk mode** — device owner, home app or "Display over other apps" keep the player on screen (see [Keeping the Player on Screen](#keeping-the-player-on-screen))
+- **Crash reporting and usage statistics** — crashes and errors go to Sentry, and a daily usage ping is sent, unless usage statistics are turned off (see [Crash reporting](#crash-reporting))
 
 ---
 
@@ -24,10 +27,11 @@ A self-contained Android digital signage player. The app runs a full HTTP server
 
 | Requirement | Version |
 |---|---|
-| Android SDK (compile) | 37 |
+| Android SDK (compile) | 37.2 (`android-37.2`) |
 | Android SDK (minimum) | 26 (Android 8.0) |
 | JDK | 17 |
-| Bun | latest |
+| Bun | latest, at `~/.bun/bin/bun` |
+| GitHub token with `read:packages` | for gapless, until it is on Maven Central (see [Gapless](#gapless)) |
 
 ---
 
@@ -83,7 +87,7 @@ The frontend is built automatically as part of the Android build. Bun must be in
 # Debug APK
 ./gradlew assembleDebug
 
-# Release APK (requires signing config — see Signing below)
+# Release APK (unsigned unless signing is configured, see Signing below; no Sentry token needed)
 ./gradlew assembleRelease
 ```
 
@@ -94,12 +98,14 @@ The build pipeline:
 
 ### Gapless
 
-The player uses [`io.screenly.labs:gapless`](https://github.com/Screenly-Labs/gapless). The build looks for it on Maven Central first, then on [GitHub Packages](https://github.com/Screenly-Labs/gapless/packages), which needs credentials even for public packages. CI uses the workflow's `GITHUB_TOKEN`. For a local build, put a GitHub username and a classic personal access token with the `read:packages` scope in `~/.gradle/gradle.properties`, never in the repo:
+The player uses [`io.screenly.labs:gapless`](https://github.com/Screenly-Labs/gapless). The build looks for it on Maven Central first, then on [GitHub Packages](https://github.com/Screenly-Labs/gapless/packages), which needs credentials even for public packages. **The current version is only on GitHub Packages, so a build needs these credentials.** CI uses the workflow's `GITHUB_TOKEN`. For a local build, put a GitHub username and a classic personal access token with the `read:packages` scope in `~/.gradle/gradle.properties`, never in the repo:
 
 ```properties
 gpr.user=your-github-username
 gpr.key=ghp_...
 ```
+
+Without them, Gradle warns `No gpr.user/gpr.key ...` and leaves GitHub Packages out, and the build fails with `Could not find io.screenly.labs:gapless`.
 
 To build against a version that isn't published anywhere yet, run `./gradlew :library:publishToMavenLocal` in a gapless checkout and pass an init script that adds `mavenLocal()`:
 
@@ -125,11 +131,17 @@ For release builds, provide signing credentials via environment variables or `lo
 | `SIGNING_KEY_ALIAS` | `signing.keyAlias` | Key alias |
 | `SIGNING_KEY_PASSWORD` | `signing.keyPassword` | Key password |
 
-If no signing config is provided, the release build is unsigned.
+If no signing config is provided, the release build is unsigned. The release workflow decodes the keystore from the `SIGNING_KEYSTORE_BASE64` secret and passes the other three as secrets.
 
 ### CI/CD
 
-Every pull request and push to `master` runs the **CI** workflow: unit tests, a debug build and Android lint, plus the frontend's lint and build.
+Every pull request and push to `master` runs the **CI** workflow, with four jobs:
+
+- **Android tests, build and lint:** `./gradlew :app:testDebugUnitTest assembleDebug lint`
+- **detekt** and **OpenGrep** (see [Static Analysis](#static-analysis))
+- **Frontend lint, typecheck and build:** `bun install --frozen-lockfile`, `bun run lint`, `bun run typecheck`, `bun run build`
+
+[Dependabot](.github/dependabot.yml) opens one grouped pull request per week for each of Gradle, bun (`frontend/`) and GitHub Actions. gapless is left out, because it is bumped with its own releases. AGP and Kotlin majors are left out too.
 
 Releases are published from git tags:
 
@@ -145,8 +157,8 @@ See [VERSIONING.md](VERSIONING.md#releasing) for details.
 The app reports crashes, ANRs and errors to [Sentry](https://sentry.io) (org `screenly-labs`, project `anthias-android`).
 
 - **What is sent:** the stack trace and exception type, the app version and build type, the Android version and device model, and breadcrumbs of app lifecycle and connectivity changes. URLs, file paths, host names and IP addresses are removed from messages and breadcrumbs before an event leaves the device. No asset content, player name, request data or user details are sent. Each install has a random Sentry id, used to count affected devices.
-- **Opting out:** turning off **Settings → Privacy → Send usage statistics and crash reports** (or `PATCH /api/v1/device/settings` with `"analytics_opt_out": true`) stops crash reporting and the daily usage ping straight away, and on every later start.
-- **Readable release stack traces:** the [Sentry Gradle plugin](https://github.com/getsentry/sentry-android-gradle-plugin) uploads the R8 mapping and source context when `SENTRY_AUTH_TOKEN` is set. The release workflow reads it from the `SENTRY_AUTH_TOKEN` repository secret: an organization auth token from Sentry → Settings → Auth Tokens. Builds without the token, such as local builds and pull request CI, skip the upload.
+- **Opting out:** turning off **Settings → Privacy → Send usage statistics and crash reports** (or `PATCH /api/v2/device_settings` with `{"analytics_opt_out": true}`) stops crash reporting and the daily usage ping straight away, and on every later start.
+- **Readable release stack traces:** the [Sentry Gradle plugin](https://github.com/getsentry/sentry-android-gradle-plugin) uploads the R8 mapping and source context when `SENTRY_AUTH_TOKEN` is set. The release workflow reads it from the `SENTRY_AUTH_TOKEN` repository secret: an organization auth token from Sentry → Settings → Auth Tokens. Builds without the token, such as local builds and pull request CI, skip the upload, and a local `./gradlew assembleRelease` works without it.
 
 ---
 
@@ -186,7 +198,7 @@ The production build is bundled by Gradle automatically — you do not need to r
 | Library | Purpose |
 |---|---|
 | React 19 | UI framework |
-| TypeScript 6 | Type safety |
+| TypeScript 7 | Type safety (`tsc`); typescript-eslint uses the TypeScript 6 API, see below |
 | Tailwind CSS 4 | Styling |
 | TanStack Query 5 | Server state / caching |
 | Zustand 5 | Client state |
@@ -194,11 +206,13 @@ The production build is bundled by Gradle automatically — you do not need to r
 | dnd-kit | Drag-and-drop playlist reordering |
 | Vite 8 | Build tool |
 
+TypeScript 7 ships no compiler API yet, and typescript-eslint needs one. So `package.json` runs the two side by side, as the TypeScript 7.0 release notes describe: `@typescript/native` is TypeScript 7 and provides `tsc`, and `typescript` is an alias for `@typescript/typescript6`, which typescript-eslint loads. Once typescript-eslint supports TypeScript 7, the alias can go.
+
 ---
 
 ## Static Analysis
 
-CI runs these on every pull request, uploads their SARIF to GitHub code scanning, and fails on new findings:
+CI runs these on every pull request and fails on new findings. Each job keeps its reports as workflow artifacts and uploads its SARIF to GitHub code scanning. Code scanning has to be turned on for the repository (Settings → Code security); until it is, the upload step only warns.
 
 | Check | Run locally | Existing findings |
 |---|---|---|
@@ -247,6 +261,8 @@ An Android screen can join an Anthias controller and be managed from its **Scree
 
 From then on the controller manages the screen on **port 8443**, which must be reachable from the controller. The screen's own web UI is replaced by a "Managed by …" page with a **Leave management** button.
 
+**Leave management** also withdraws a request that is still pending. If the join is still waiting on the controller, Leave, or the controller removing the screen, cancels that request and closes its connection at once. The screen renews its client certificate with the controller before it expires, over the status connection.
+
 It is the same protocol as Anthias's own screens, built on Android's own security features:
 
 - **Device identity**: an ECDSA P-256 key generated in the **Android Keystore** (hardware-backed where available), which never leaves the device, with a self-signed certificate. It serves port 8443, signs the request for the controller-issued client certificate, and authenticates the screen to the controller.
@@ -263,7 +279,7 @@ Joining needs **sign-in** turned on (below), as on Anthias: otherwise anyone on 
 
 **Settings → Authentication → Require sign-in** protects the web UI and the API on port 8000 with a username and password, like Anthias's basic authentication. Browsers sign in once and get a session cookie (HttpOnly, SameSite=Strict, 14 days, cleared when the app restarts); API clients send HTTP Basic credentials, e.g. `curl -u operator:… http://<device>:8000/api/v2/assets`. Changing or turning off sign-in needs the current password. Five wrong passwords in a row lock sign-in for a minute.
 
-The password is stored as a PBKDF2-SHA256 hash in Django's format, using the platform's own crypto, in the app's private storage. The same fields as Anthias's device settings drive it (`auth_backend`, `username`, `password`, `password_2`, `current_password`), so scripts that set up Anthias work here too.
+The password is stored as a PBKDF2-SHA256 hash in Django's format (260,000 iterations), in the app's private storage. The same fields as Anthias's device settings drive it (`auth_backend`, `username`, `password`, `password_2`, `current_password`), so scripts that set up Anthias work here too.
 
 Forgotten the password? Turn sign-in off over adb (only the adb shell may send this; it needs `android.permission.DUMP`):
 
@@ -305,6 +321,12 @@ The API changed too: the old `/api/v1` is gone, so use `/api/v2`, which follows 
 ## API Reference
 
 See [API.md](API.md) for the full REST and WebSocket API reference, including all request/response shapes and validation rules.
+
+---
+
+## Credits
+
+Anthias Android was started by [514sid](https://github.com/514sid), who also wrote [gapless](https://github.com/Screenly-Labs/gapless), the playback library it is built on.
 
 ---
 
