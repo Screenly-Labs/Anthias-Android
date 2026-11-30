@@ -15,11 +15,11 @@ android {
             excludes += setOf("META-INF/LICENSE.md", "META-INF/LICENSE.txt", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
         }
     }
-    namespace = "io.screenly.anthias"
+    namespace = "io.screenly.labs.anthias"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.screenly.anthias.android"
+        applicationId = "io.screenly.labs.anthias"
         minSdk = 26
         versionCode = 8
         versionName = "2026.05.7"

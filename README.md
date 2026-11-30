@@ -50,7 +50,7 @@ As device owner, Anthias makes itself the persistent home app and runs in lock-t
 
 ```bash
 adb install anthias.apk
-adb shell dpm set-device-owner io.screenly.anthias.android/io.screenly.anthias.android.receiver.AnthiasDeviceAdminReceiver
+adb shell dpm set-device-owner io.screenly.labs.anthias/io.screenly.labs.anthias.receiver.AnthiasDeviceAdminReceiver
 ```
 
 To give the box back to its own launcher, factory-reset it. (`adb shell dpm remove-active-admin` only works on builds marked `testOnly`.)
@@ -62,7 +62,7 @@ Device owner also lets the API reboot the box; see [Rebooting remotely](#rebooti
 Anthias declares itself a home app (`CATEGORY_HOME`). Press Home and pick Anthias with **Always**, or set it under *Settings → Apps → Default apps → Home app*. The wording varies by box, and some TV launchers hide the choice. Over adb:
 
 ```bash
-adb shell cmd package set-home-activity io.screenly.anthias.android/.MainActivity
+adb shell cmd package set-home-activity io.screenly.labs.anthias/.MainActivity
 ```
 
 ### "Display over other apps"
@@ -70,7 +70,7 @@ adb shell cmd package set-home-activity io.screenly.anthias.android/.MainActivit
 When Anthias is neither device owner nor the home app, it opens the system's *Display over other apps* screen once, on first launch. With that permission granted, a background service brings the player back to the front within about 10 s whenever something else covers it. Some TV builds have no such screen, and on some boxes the grant is lost at reboot. Grant it over adb instead, and prefer one of the setups above:
 
 ```bash
-adb shell appops set io.screenly.anthias.android SYSTEM_ALERT_WINDOW allow
+adb shell appops set io.screenly.labs.anthias SYSTEM_ALERT_WINDOW allow
 ```
 
 ---
@@ -259,7 +259,7 @@ The password is stored as a PBKDF2-SHA256 hash in Django's format, using the pla
 Forgotten the password? Turn sign-in off over adb (only the adb shell may send this; it needs `android.permission.DUMP`):
 
 ```bash
-adb shell am broadcast -a io.screenly.anthias.android.RESET_AUTH -n io.screenly.anthias.android/.receiver.ResetAuthReceiver
+adb shell am broadcast -a io.screenly.labs.anthias.RESET_AUTH -n io.screenly.labs.anthias/.receiver.ResetAuthReceiver
 ```
 
 Port 8443 is not affected: there the controller's token and certificate are the credentials.
@@ -271,7 +271,7 @@ Port 8443 is not affected: there the controller's token and certificate are the 
 `POST /api/v2/reboot` uses Android's `DevicePolicyManager`, which only the device owner may call. On a dedicated signage device with no accounts set up, make Anthias the device owner once over adb (this also keeps the player on screen; see [Device owner](#device-owner)):
 
 ```bash
-adb shell dpm set-device-owner io.screenly.anthias.android/io.screenly.anthias.android.receiver.AnthiasDeviceAdminReceiver
+adb shell dpm set-device-owner io.screenly.labs.anthias/io.screenly.labs.anthias.receiver.AnthiasDeviceAdminReceiver
 ```
 
 Without it the endpoint answers `503` and everything else works as usual.
@@ -280,7 +280,16 @@ Without it the endpoint answers `503` and everything else works as usual.
 
 ## Upgrading from 2026.05.x
 
-The first start after upgrading moves the asset database to the Anthias v2 model (database version 2): durations become seconds, play days become 1 (Mon) to 7 (Sun), MIME types become Anthias's `image` / `video` / `webpage` (stream types are kept), and assets without dates get 1970-01-01 to 9999-12-31. The old `/api/v1` is gone; use `/api/v2`.
+The app ID changed from `io.screenly.anthias.android` to `io.screenly.labs.anthias`, so Android treats this as a different app: it installs next to the old one instead of upgrading it, and starts with empty storage. Uninstall the old app first (this deletes its assets and settings), then install the new one:
+
+```bash
+adb uninstall io.screenly.anthias.android
+adb install anthias.apk
+```
+
+If you'd rather keep a 2026.05.x screen's assets, export them through its API before uninstalling and add them again afterwards.
+
+The API changed too: the old `/api/v1` is gone, so use `/api/v2`, which follows Anthias's data model (durations in seconds, play days 1 (Mon) to 7 (Sun), and `image` / `video` / `webpage` types).
 
 ---
 

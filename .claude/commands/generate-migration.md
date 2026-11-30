@@ -2,11 +2,11 @@ Generate a Room database migration for the anthias-android project. Run this aft
 
 ## Step 1 — Read current version
 
-Read `app/src/main/kotlin/io/screenly/anthias/android/backend/database/AppDatabase.kt` and extract the current version number N.
+Read `app/src/main/kotlin/io/screenly/labs/anthias/backend/database/AppDatabase.kt` and extract the current version number N.
 
 ## Step 2 — Snapshot the old schema
 
-Read `app/schemas/io.screenly.anthias.android.backend.database.AppDatabase/{N}.json`. This is the baseline.
+Read `app/schemas/io.screenly.labs.anthias.backend.database.AppDatabase/{N}.json`. This is the baseline.
 
 ## Step 3 — Bump version and generate new schema
 
@@ -17,7 +17,7 @@ Run:
 ./gradlew :app:kspDebugKotlin
 ```
 
-This regenerates the schema. Read the new file at `app/schemas/io.screenly.anthias.android.backend.database.AppDatabase/{N+1}.json`.
+This regenerates the schema. Read the new file at `app/schemas/io.screenly.labs.anthias.backend.database.AppDatabase/{N+1}.json`.
 
 ## Step 4 — Diff the schemas and write SQL
 
@@ -66,7 +66,7 @@ If there is no `addMigrations(...)` yet, add one:
 
 If one already exists, append to the list.
 
-Make sure `import io.screenly.anthias.android.backend.database.migrations.FileMigration` is present.
+Make sure `import io.screenly.labs.anthias.backend.database.migrations.FileMigration` is present.
 
 ## Step 6 — Verify
 

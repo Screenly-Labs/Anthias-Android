@@ -7,7 +7,7 @@
         errorLine1="            val clazz = Class.forName(&quot;android.os.SystemProperties&quot;)"
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/io/screenly/anthias/android/backend/services/DeviceInfoService.kt"
+            file="src/main/kotlin/io/screenly/labs/anthias/backend/services/DeviceInfoService.kt"
             line="122"
             column="25"/>
     </issue>
@@ -23,43 +23,13 @@
             column="20"/>
     </issue>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     <issue
         id="HardwareIds"
         message="Using `getString` to get device identifiers is not recommended"
         errorLine1="        val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)"
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/io/screenly/anthias/android/backend/services/TelemetryService.kt"
+            file="src/main/kotlin/io/screenly/labs/anthias/backend/services/TelemetryService.kt"
             line="76"
             column="25"/>
     </issue>
@@ -99,7 +69,7 @@
         errorLine1="            prefs.edit().putLong(PREF_LAST_SENT, System.currentTimeMillis()).apply()"
         errorLine2="            ~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/io/screenly/anthias/android/backend/services/TelemetryService.kt"
+            file="src/main/kotlin/io/screenly/labs/anthias/backend/services/TelemetryService.kt"
             line="66"
             column="13"/>
     </issue>
@@ -110,7 +80,7 @@
         errorLine1="        prefs.edit().putString(PREF_DEVICE_ID, id).apply()"
         errorLine2="        ~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/io/screenly/anthias/android/backend/services/TelemetryService.kt"
+            file="src/main/kotlin/io/screenly/labs/anthias/backend/services/TelemetryService.kt"
             line="84"
             column="9"/>
     </issue>
@@ -121,7 +91,7 @@
         errorLine1="        prefs.edit()"
         errorLine2="        ~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/io/screenly/anthias/android/backend/services/UpdateCheckService.kt"
+            file="src/main/kotlin/io/screenly/labs/anthias/backend/services/UpdateCheckService.kt"
             line="71"
             column="9"/>
     </issue>

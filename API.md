@@ -42,7 +42,7 @@ Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnai
 {
   "asset_id": "793406aa1fd34b85aa82614004c0e63a",
   "name": "Lobby loop",
-  "uri": "/storage/emulated/0/Android/data/io.screenly.anthias.android/files/assets/793406aa1fd34b85aa82614004c0e63a.mp4",
+  "uri": "/storage/emulated/0/Android/data/io.screenly.labs.anthias/files/assets/793406aa1fd34b85aa82614004c0e63a.mp4",
   "start_date": "2026-01-01T00:00:00Z",
   "end_date": "9999-12-31T23:59:59Z",
   "duration": 30,

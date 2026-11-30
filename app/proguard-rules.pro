@@ -23,13 +23,13 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep,includedescriptorclasses class io.screenly.anthias.**$$serializer { *; }
--keepclassmembers @kotlinx.serialization.Serializable class io.screenly.anthias.** {
+-keep,includedescriptorclasses class io.screenly.labs.anthias.**$$serializer { *; }
+-keepclassmembers @kotlinx.serialization.Serializable class io.screenly.labs.anthias.** {
     *** Companion;
     static ** INSTANCE;
     static ** Companion;
 }
--keepclasseswithmembers class io.screenly.anthias.** {
+-keepclasseswithmembers class io.screenly.labs.anthias.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
