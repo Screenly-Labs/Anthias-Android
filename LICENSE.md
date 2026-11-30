@@ -4,9 +4,9 @@ Project is licensed under dual license: GPLv2 and Commercial License
 The following files are licensed under the MIT License (see their individual
 file headers for full terms). MIT is compatible with GPLv2:
 
-  app/src/main/kotlin/io/screenly/anthias/android/receiver/BootReceiver.kt
-  app/src/main/kotlin/io/screenly/anthias/android/service/StayOnTopService.kt
-  app/src/main/kotlin/io/screenly/anthias/android/service/StayOnTopServiceStarter.kt
+  app/src/main/kotlin/io/screenly/labs/anthias/receiver/BootReceiver.kt
+  app/src/main/kotlin/io/screenly/labs/anthias/service/StayOnTopService.kt
+  app/src/main/kotlin/io/screenly/labs/anthias/service/StayOnTopServiceStarter.kt
 
 All other source files are licensed under the GPLv2 terms below.
 
