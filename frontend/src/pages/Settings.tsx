@@ -67,8 +67,8 @@ export default function Settings() {
     }
 
     try {
-      const updated = await api.device.patchSettings(patch)
-      setSettings(updated)
+      await api.device.patchSettings(patch)
+      setSettings(await api.device.getSettings())
       push('Settings saved', 'success')
     } catch (err) {
       push(err instanceof Error ? err.message : 'Save failed', 'error')

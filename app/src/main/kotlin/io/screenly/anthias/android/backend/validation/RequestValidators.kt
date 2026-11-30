@@ -1,35 +1,39 @@
 package io.screenly.anthias.android.backend.validation
 
-import java.time.Instant
+import java.io.File
+import java.net.URI
 
 object RequestValidators {
     private val assetIdRegex = Regex("^[a-zA-Z0-9_-]{1,64}$")
-
-    // Rejects blank, too-long, and names containing path separators or null bytes
-    private val fileNameRegex = Regex("^[^\\\\/\\x00]{1,256}$")
-
-    private val RTSP_SCHEMES = setOf("rtsp", "rtsps")
-    private val RTSP_MIMETYPES = setOf("application/x-rtsp")
-    private val ALLOWED_SCHEMES = setOf("http", "https")
+    private val uploadIdRegex = Regex("^[0-9a-f]{32}$")
+    private val extRegex = Regex("^\\.[a-z0-9]{1,10}$")
+    private val headerNameRegex = Regex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
 
     fun isValidAssetId(id: String): Boolean = assetIdRegex.matches(id)
 
-    fun isValidFileName(name: String): Boolean = fileNameRegex.matches(name)
+    fun isValidUploadId(id: String): Boolean = uploadIdRegex.matches(id)
 
-    fun isValidUri(uri: String?, mimetype: String?): Boolean {
-        if (uri.isNullOrBlank()) return true
-        if (uri.startsWith("/") || uri.startsWith("file://")) return true
-        val scheme = uri.substringBefore("://").lowercase()
-        if (scheme in RTSP_SCHEMES) return mimetype in RTSP_MIMETYPES
-        return scheme in ALLOWED_SCHEMES
+    fun isValidExt(ext: String): Boolean = extRegex.matches(ext)
+
+    /** An HTTP header name token (RFC 9110). */
+    fun isValidHeaderName(name: String): Boolean = headerNameRegex.matches(name)
+
+    /** No CR, LF or NUL, which would split or end the header. */
+    fun isValidHeaderValue(value: String): Boolean = '\r' !in value && '\n' !in value && '\u0000' !in value
+
+    /** Anthias `validate_url`: http, https or rtsp, with a host. rtsps is allowed too on Android. */
+    fun isValidUrl(uri: String): Boolean = try {
+        val parsed = URI(uri)
+        parsed.scheme?.lowercase() in setOf("http", "https", "rtsp", "rtsps") && !parsed.authority.isNullOrBlank()
+    } catch (_: Exception) {
+        false
     }
 
-    fun areDatesOrdered(startDate: String?, endDate: String?): Boolean {
-        if (startDate == null || endDate == null) return true
-        return try {
-            !Instant.parse(startDate).isAfter(Instant.parse(endDate))
-        } catch (_: Exception) {
-            true
-        }
+    /** A local path must be an existing file inside the asset directory (no traversal, no symlinks out). */
+    fun isFileInside(path: String, dir: String): Boolean {
+        val file = File(path)
+        val root = File(dir).canonicalFile
+        val canonical = file.canonicalFile
+        return canonical.parentFile == root && canonical.isFile
     }
 }

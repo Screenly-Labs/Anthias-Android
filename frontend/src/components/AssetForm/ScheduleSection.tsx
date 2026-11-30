@@ -24,7 +24,7 @@ export function ScheduleSection({
 }: Props) {
   function toggleDay(d: number) {
     onPlayDaysChange(
-      playDays.includes(d) ? playDays.filter(x => x !== d) : [...playDays, d].sort()
+      playDays.includes(d) ? playDays.filter(x => x !== d) : [...playDays, d].sort((a, b) => a - b)
     )
   }
 
@@ -58,8 +58,8 @@ export function ScheduleSection({
             <button
               key={i}
               type="button"
-              className={`weekday-btn ${playDays.includes(i) ? 'weekday-btn--active' : ''}`}
-              onClick={() => toggleDay(i)}
+              className={`weekday-btn ${playDays.includes(i + 1) ? 'weekday-btn--active' : ''}`}
+              onClick={() => toggleDay(i + 1)}
               disabled={disabled}
             >
               {label}

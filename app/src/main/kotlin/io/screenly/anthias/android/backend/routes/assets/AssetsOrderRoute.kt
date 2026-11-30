@@ -1,36 +1,36 @@
 package io.screenly.anthias.android.backend.routes.assets
 
-import io.screenly.anthias.android.backend.dto.AssetOrderRequest
-import io.screenly.anthias.android.backend.openapi.EndpointSpec
-import io.screenly.anthias.android.backend.openapi.Operation
-import io.screenly.anthias.android.backend.openapi.jsonBody
-import io.screenly.anthias.android.backend.openapi.noContent
-import io.screenly.anthias.android.backend.services.AssetService
-import io.screenly.anthias.android.backend.services.WebSocketService.broadcast
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
+import io.screenly.anthias.android.backend.openapi.EndpointSpec
+import io.screenly.anthias.android.backend.openapi.Operation
+import io.screenly.anthias.android.backend.openapi.badRequest
+import io.screenly.anthias.android.backend.openapi.jsonBody
+import io.screenly.anthias.android.backend.openapi.noContent
+import io.screenly.anthias.android.backend.routes.receiveJsonObject
+import io.screenly.anthias.android.backend.services.AssetService
+import io.screenly.anthias.android.backend.services.WebSocketService.broadcast
+import io.screenly.anthias.android.backend.validation.JsonFields
 
 val assetsOrderSpec = EndpointSpec(
-    path = "/api/v1/assets/order",
+    path = "/api/v2/assets/order",
     method = "post",
     operation = Operation(
-        summary = "Set the playback order of assets",
+        summary = "Update playlist order",
+        description = "`ids` is one comma-separated string of asset ids, in playing order.",
         operationId = "reorderAssets",
         tags = listOf("assets"),
-        requestBody = jsonBody("AssetOrderRequest"),
-        responses = mapOf(
-            "204" to noContent(),
-        ),
+        requestBody = jsonBody("AssetOrder"),
+        responses = mapOf("204" to noContent(), "400" to badRequest()),
     ),
 )
 
 fun Route.assetsOrderRoute(service: AssetService) {
     post("/order") {
-        val req = call.receive<AssetOrderRequest>()
-        service.reorderAssets(req.ids)
+        val ids = JsonFields(call.receiveJsonObject()).string("ids", required = true, allowBlank = true)!!
+        service.reorderAssets(ids)
         broadcast("asset_update", "*")
         call.respond(HttpStatusCode.NoContent)
     }

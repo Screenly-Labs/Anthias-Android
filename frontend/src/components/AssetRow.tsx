@@ -157,13 +157,7 @@ export function AssetRow({ asset }: { asset: Asset }) {
         </td>
 
         <td className={cell}>
-          {asset.duration != null ? (
-            <span className="text-sm">{formatDuration(asset.duration / 1000)}</span>
-          ) : (
-            <span className="text-sm text-[#5e5868]" title="Default duration">
-              {formatDuration(asset.default_duration / 1000)}
-            </span>
-          )}
+          <span className="text-sm">{formatDuration(asset.duration)}</span>
         </td>
 
         <td className={`${cell} w-16 text-center`}>

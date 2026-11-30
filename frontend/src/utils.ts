@@ -1,6 +1,20 @@
 import { config } from './config'
 
+/** Index 0 is ISO weekday 1 (Monday), as in Anthias's `play_days`. */
 export const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7]
+
+/** What the UI sends for "no start" / "no end": Anthias needs both dates. */
+export const NO_START = '1970-01-01T00:00:00Z'
+export const NO_END = '9999-12-31T23:59:59Z'
+
+export function isUnboundedStart(iso: string | null | undefined): boolean {
+  return !iso || new Date(iso).getUTCFullYear() <= 1970
+}
+
+export function isUnboundedEnd(iso: string | null | undefined): boolean {
+  return !iso || new Date(iso).getUTCFullYear() >= 9999
+}
 
 export function formatDuration(seconds: number | null | undefined): string {
   if (!seconds) return '—'
@@ -32,14 +46,16 @@ export function buildScheduleSummary(asset: {
 }): string {
   const parts: string[] = []
 
-  if (asset.start_date || asset.end_date) {
-    const from = asset.start_date ? formatDate(asset.start_date) : '∞'
-    const to = asset.end_date ? formatDate(asset.end_date) : '∞'
+  const openStart = isUnboundedStart(asset.start_date)
+  const openEnd = isUnboundedEnd(asset.end_date)
+  if (!openStart || !openEnd) {
+    const from = openStart ? '∞' : formatDate(asset.start_date)
+    const to = openEnd ? '∞' : formatDate(asset.end_date)
     parts.push(`${from} – ${to}`)
   }
 
   if (asset.play_days && asset.play_days.length > 0 && asset.play_days.length < 7) {
-    parts.push(asset.play_days.map(d => DAY_LABELS[d]).join(', '))
+    parts.push(asset.play_days.map(d => DAY_LABELS[d - 1]).join(', '))
   }
 
   if (asset.play_time_from || asset.play_time_to) {
@@ -55,21 +71,17 @@ export function buildScheduleSummary(asset: {
   return parts.join(' · ') || 'Always'
 }
 
+/** Anthias's coarse types (`image`, `video`, `webpage`, `streaming`) plus explicit stream MIME types. */
 export function mimeCategory(mimetype: string | null | undefined): 'image' | 'video' | 'webpage' {
   if (!mimetype) return 'webpage'
-  if (mimetype.startsWith('image/')) return 'image'
-  if (mimetype.startsWith('video/')) return 'video'
-
-  if (
-    mimetype.includes('mpegURL') ||
-    mimetype.includes('rtsp') ||
-    mimetype.includes('dash') ||
-    mimetype.includes('ms-sstr')
-  ) {
-    return 'video'
-  }
-
+  if (mimetype === 'image' || mimetype.startsWith('image/')) return 'image'
+  if (mimetype.includes('video') || mimetype === 'streaming' || isStreamMime(mimetype)) return 'video'
   return 'webpage'
+}
+
+export function isStreamMime(mimetype: string | null | undefined): boolean {
+  if (!mimetype) return false
+  return mimetype === 'streaming' || /mpegurl|rtsp|dash|ms-sstr/i.test(mimetype)
 }
 
 export function isWebUri(uri: string | null | undefined): boolean {
@@ -78,7 +90,7 @@ export function isWebUri(uri: string | null | undefined): boolean {
 
 export function getAssetUrl(asset: { asset_id: string, uri: string | null }): string {
   if (isWebUri(asset.uri)) return asset.uri!
-  return `${config.apiBase}/assets/${asset.asset_id}/content`
+  return `${config.apiBase}/assets/${asset.asset_id}/media`
 }
 
 export function getThumbnailUrl(asset: { asset_id: string, uri: string | null, mimetype: string | null }): string | null {

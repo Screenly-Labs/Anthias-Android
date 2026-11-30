@@ -5,10 +5,11 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import io.screenly.anthias.BuildConfig
+import io.screenly.anthias.android.backend.database.migrations.Migration1To2
 
 @Database(
     entities = [AssetEntity::class, DeviceSettingsEntity::class, PlaybackErrorEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,9 +26,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "anthias.db",
-                ).apply {
-                        if (BuildConfig.DEBUG) fallbackToDestructiveMigration(dropAllTables = true)
-                    }.build().also { instance = it }
+                ).addMigrations(Migration1To2).apply {
+                    if (BuildConfig.DEBUG) fallbackToDestructiveMigration(dropAllTables = true)
+                }.build().also { instance = it }
             }
     }
 }

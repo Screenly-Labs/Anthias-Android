@@ -1,16 +1,16 @@
 package io.screenly.anthias.android.backend.routes.app
 
-import io.screenly.anthias.android.backend.openapi.EndpointSpec
-import io.screenly.anthias.android.backend.openapi.Operation
-import io.screenly.anthias.android.backend.openapi.noContent
-import io.screenly.anthias.android.backend.services.AppService
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
+import io.screenly.anthias.android.backend.openapi.EndpointSpec
+import io.screenly.anthias.android.backend.openapi.Operation
+import io.screenly.anthias.android.backend.openapi.noContent
+import io.screenly.anthias.android.backend.services.AppService
 
 val appBringToFrontSpec = EndpointSpec(
-    path = "/api/v1/app/bring-to-front",
+    path = "/api/v2/app/bring-to-front",
     method = "post",
     operation = Operation(
         summary = "Bring app to foreground",

@@ -2,9 +2,16 @@ package io.screenly.anthias.android.backend.validation
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.nio.file.Files
 
 class RequestValidatorsTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     @Test
     fun `asset ids are 1 to 64 letters, digits, dashes or underscores`() {
@@ -21,63 +28,66 @@ class RequestValidatorsTest {
     }
 
     @Test
-    fun `file names reject path separators, null bytes and blank or long names`() {
-        assertTrue(RequestValidators.isValidFileName("video.mp4"))
-        assertTrue(RequestValidators.isValidFileName("My holiday (1).jpg"))
-        assertTrue(RequestValidators.isValidFileName("x".repeat(256)))
+    fun `upload ids are 32 lowercase hex digits`() {
+        assertTrue(RequestValidators.isValidUploadId("0123456789abcdef0123456789abcdef"))
 
-        assertFalse(RequestValidators.isValidFileName(""))
-        assertFalse(RequestValidators.isValidFileName("x".repeat(257)))
-        assertFalse(RequestValidators.isValidFileName("../video.mp4"))
-        assertFalse(RequestValidators.isValidFileName("dir/video.mp4"))
-        assertFalse(RequestValidators.isValidFileName("dir\\video.mp4"))
-        assertFalse(RequestValidators.isValidFileName("video\u0000.mp4"))
+        assertFalse(RequestValidators.isValidUploadId("0123456789ABCDEF0123456789ABCDEF"))
+        assertFalse(RequestValidators.isValidUploadId("0123456789abcdef"))
+        assertFalse(RequestValidators.isValidUploadId("0123456789abcdef0123456789abcdeg"))
+        assertFalse(RequestValidators.isValidUploadId("../../0123456789abcdef0123456789"))
     }
 
     @Test
-    fun `a missing uri and local paths are allowed`() {
-        assertTrue(RequestValidators.isValidUri(null, null))
-        assertTrue(RequestValidators.isValidUri("", "video"))
-        assertTrue(RequestValidators.isValidUri("/data/user/0/assets/a.mp4", "video/mp4"))
-        assertTrue(RequestValidators.isValidUri("file:///sdcard/a.jpg", "image/jpeg"))
+    fun `extensions are a dot and 1 to 10 lowercase letters or digits`() {
+        assertTrue(RequestValidators.isValidExt(".mp4"))
+        assertTrue(RequestValidators.isValidExt(".m3u8"))
+
+        assertFalse(RequestValidators.isValidExt("mp4"))
+        assertFalse(RequestValidators.isValidExt("."))
+        assertFalse(RequestValidators.isValidExt(".MP4"))
+        assertFalse(RequestValidators.isValidExt(".mp4/../x"))
+        assertFalse(RequestValidators.isValidExt("." + "a".repeat(11)))
     }
 
     @Test
-    fun `http and https are allowed for any content type, case-insensitively`() {
-        assertTrue(RequestValidators.isValidUri("https://example.com", "text/html"))
-        assertTrue(RequestValidators.isValidUri("http://example.com/a.mp4", "video/mp4"))
-        assertTrue(RequestValidators.isValidUri("HTTPS://example.com", null))
+    fun `urls need http, https, rtsp or rtsps and a host`() {
+        assertTrue(RequestValidators.isValidUrl("https://example.com"))
+        assertTrue(RequestValidators.isValidUrl("http://example.com/a.mp4"))
+        assertTrue(RequestValidators.isValidUrl("HTTPS://example.com"))
+        assertTrue(RequestValidators.isValidUrl("rtsp://camera.local/stream"))
+        assertTrue(RequestValidators.isValidUrl("rtsps://camera.local:322/stream"))
+
+        assertFalse(RequestValidators.isValidUrl("https://"))
+        assertFalse(RequestValidators.isValidUrl("javascript:alert(1)"))
+        assertFalse(RequestValidators.isValidUrl("file:///sdcard/a.jpg"))
+        assertFalse(RequestValidators.isValidUrl("ftp://example.com/a.mp4"))
+        assertFalse(RequestValidators.isValidUrl("example.com"))
+        assertFalse(RequestValidators.isValidUrl("http://exa mple.com"))
     }
 
     @Test
-    fun `rtsp is only allowed for an rtsp stream`() {
-        assertTrue(RequestValidators.isValidUri("rtsp://camera.local/stream", "application/x-rtsp"))
-        assertTrue(RequestValidators.isValidUri("rtsps://camera.local/stream", "application/x-rtsp"))
+    fun `a local path must be an existing file directly inside the asset directory`() {
+        val dir = tmp.newFolder("assets")
+        val file = File(dir, "a.mp4").apply { writeText("x") }
 
-        assertFalse(RequestValidators.isValidUri("rtsp://camera.local/stream", "video/mp4"))
-        assertFalse(RequestValidators.isValidUri("rtsp://camera.local/stream", null))
+        assertTrue(RequestValidators.isFileInside(file.path, dir.path))
+
+        assertFalse(RequestValidators.isFileInside(File(dir, "missing.mp4").path, dir.path))
+        assertFalse(RequestValidators.isFileInside(dir.path, dir.path))
+        assertFalse(RequestValidators.isFileInside(File(dir, "sub").apply { mkdir() }.path, dir.path))
     }
 
     @Test
-    fun `other schemes are rejected`() {
-        assertFalse(RequestValidators.isValidUri("javascript:alert(1)", "text/html"))
-        assertFalse(RequestValidators.isValidUri("ftp://example.com/a.mp4", "video/mp4"))
-        assertFalse(RequestValidators.isValidUri("content://media/external/1", "image/jpeg"))
-        assertFalse(RequestValidators.isValidUri("example.com", "text/html"))
-    }
+    fun `a path that escapes the asset directory is rejected`() {
+        val dir = tmp.newFolder("assets")
+        val outside = tmp.newFile("secret.txt")
+        val nestedDir = File(dir, "sub").apply { mkdir() }
+        val nested = File(nestedDir, "b.mp4").apply { writeText("x") }
+        val link = File(dir, "link.mp4")
+        Files.createSymbolicLink(link.toPath(), outside.toPath())
 
-    @Test
-    fun `dates are ordered when start is not after end`() {
-        assertTrue(RequestValidators.areDatesOrdered("2026-01-01T00:00:00Z", "2026-12-31T23:59:59Z"))
-        assertTrue(RequestValidators.areDatesOrdered("2026-06-01T12:00:00Z", "2026-06-01T12:00:00Z"))
-        assertFalse(RequestValidators.areDatesOrdered("2026-12-31T00:00:00Z", "2026-01-01T00:00:00Z"))
-    }
-
-    @Test
-    fun `a missing or unparseable date does not fail the ordering check`() {
-        assertTrue(RequestValidators.areDatesOrdered(null, "2026-01-01T00:00:00Z"))
-        assertTrue(RequestValidators.areDatesOrdered("2026-01-01T00:00:00Z", null))
-        assertTrue(RequestValidators.areDatesOrdered(null, null))
-        assertTrue(RequestValidators.areDatesOrdered("not a date", "2026-01-01T00:00:00Z"))
+        assertFalse(RequestValidators.isFileInside("${dir.path}/../secret.txt", dir.path))
+        assertFalse(RequestValidators.isFileInside(nested.path, dir.path))
+        assertFalse(RequestValidators.isFileInside(link.path, dir.path))
     }
 }
