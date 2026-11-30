@@ -289,7 +289,7 @@ While managed, port 8000's `/api/...` answers **403** except `/api/v2/management
 
 ### `POST /api/v2/management/leave` (Android)
 
-Withdraws a request or leaves management: forgets the controller's token and certificates and closes port 8443. **200** with the state.
+Withdraws a request or leaves management: cancels a join request still waiting on the controller, forgets the controller's token and certificates and closes port 8443. **200** with the state.
 
 ---
 
