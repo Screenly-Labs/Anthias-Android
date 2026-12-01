@@ -18,8 +18,9 @@ import io.screenly.labs.anthias.receiver.AnthiasDeviceAdminReceiver
 /**
  * Keeps the player on screen, using what Android offers for kiosks, strongest first:
  *
- * 1. **Device owner:** Anthias becomes the persistent home app and runs in lock-task mode,
- *    so nothing else can come to the front.
+ * 1. **Device owner:** Anthias runs in lock-task mode, so nothing else can come to the front,
+ *    and asks to be the persistent home app. Some launchers (Google TV's) stay Home regardless,
+ *    so BootReceiver also starts the player after boot.
  * 2. **Home app:** the system starts Anthias after boot and returns to it on Home.
  * 3. **"Display over other apps":** StayOnTopService brings the player back to the front.
  *    Without any of these, nothing brings it back after a reboot.
@@ -32,11 +33,17 @@ object KioskMode {
     fun isDeviceOwner(context: Context): Boolean =
         context.getSystemService(DevicePolicyManager::class.java)?.isDeviceOwnerApp(context.packageName) == true
 
-    fun isHomeApp(context: Context): Boolean {
+    fun isHomeApp(context: Context): Boolean = homePackage(context) == context.packageName
+
+    /** The package Home resolves to now. */
+    private fun homePackage(context: Context): String? {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val resolved = context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-        return resolved?.activityInfo?.packageName == context.packageName
+        return resolved?.activityInfo?.packageName
     }
+
+    /** Whether the warning that Home went to another launcher was logged, so it is only logged once. */
+    private var warnedHomeNotTaken = false
 
     /** Called from MainActivity.onResume. */
     fun apply(activity: Activity) {
@@ -60,6 +67,16 @@ object KioskMode {
                 },
                 ComponentName(activity, MainActivity::class.java),
             )
+            // Google TV keeps its own launcher as Home whatever the device owner prefers. Lock-task
+            // mode still holds while the player runs, and BootReceiver starts it after a reboot.
+            if (!warnedHomeNotTaken && !isHomeApp(activity)) {
+                warnedHomeNotTaken = true
+                Log.w(
+                    TAG,
+                    "Device owner, but Home still goes to ${homePackage(activity)}; " +
+                        "BootReceiver starts the player after boot",
+                )
+            }
             val am = activity.getSystemService(ActivityManager::class.java)
             if (am?.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
                 activity.startLockTask()
