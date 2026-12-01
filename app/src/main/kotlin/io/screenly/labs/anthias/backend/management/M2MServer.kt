@@ -47,6 +47,10 @@ class M2MServer(
         .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
     private var serverSocket: SSLServerSocket? = null
+
+    /** The port the listener is open on, or null while it is closed. */
+    @Volatile var port: Int? = null
+        private set
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "m2m").apply { isDaemon = true } }
 
     @Synchronized
@@ -56,23 +60,52 @@ class M2MServer(
         val context = SSLContext.getInstance("TLS").apply {
             init(arrayOf(PinnedTls.FixedKeyManager(key) { arrayOf(cert) }), arrayOf(ControllerTrustManager()), null)
         }
-        val socket = (context.serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
-            reuseAddress = true
-            bind(InetSocketAddress(ManagementService.M2M_PORT), ACCEPT_BACKLOG)
-            enabledProtocols = supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
+        // Once a join request has gone out, the controller only knows the port it named.
+        val controllerKnowsPort = service.state != ManagementStore.State.NONE
+        val (bound, socket) = M2MPort.bindFirst(
+            M2MPort.candidates(service.m2mPort, controllerKnowsPort),
+            onBusy = { busy, next -> logBusy(busy, next, controllerKnowsPort) },
+        ) { candidate ->
+            val socket = context.serverSocketFactory.createServerSocket() as SSLServerSocket
+            try {
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(candidate), ACCEPT_BACKLOG)
+            } catch (e: IOException) {
+                runCatching { socket.close() }
+                throw e
+            }
+            socket.apply {
+                enabledProtocols = supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
+            }
         }
+        service.m2mPort = bound
         serverSocket = socket
-        Log.i(TAG, "Listening on port ${ManagementService.M2M_PORT}")
+        port = bound
+        Log.i(TAG, "Listening on port $bound")
         pool.execute { acceptLoop(socket) }
+    }
+
+    private fun logBusy(busy: Int, next: Int?, controllerKnowsPort: Boolean) {
+        val what = "Port $busy is in use by another app (EADDRINUSE); Google Cast holds 8443 on many TV boxes"
+        when {
+            next != null -> Log.w(TAG, "$what. Trying $next.")
+            controllerKnowsPort -> Log.e(
+                TAG,
+                "$what. The controller only reaches this screen on $busy, so it shows as unreachable until " +
+                    "the port is free again, or until the screen leaves and joins again.",
+            )
+            else -> Log.e(TAG, "$what. No free port left from ${M2MPort.DEFAULT} to ${M2MPort.LAST}.")
+        }
     }
 
     @Synchronized
     fun stop() {
         serverSocket?.let {
             runCatching { it.close() }
-            Log.i(TAG, "Closed port ${ManagementService.M2M_PORT}")
+            Log.i(TAG, "Closed port $port")
         }
         serverSocket = null
+        port = null
     }
 
     private fun acceptLoop(server: SSLServerSocket) {

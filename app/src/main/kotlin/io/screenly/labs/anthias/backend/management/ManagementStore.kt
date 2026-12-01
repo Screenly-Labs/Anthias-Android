@@ -40,8 +40,20 @@ class ManagementStore(context: Context) {
         get() = prefs.getLong("requested_at", 0)
         set(value) = prefs.edit { putLong("requested_at", value) }
 
+    /**
+     * The management port last used, 0 for none yet (see [M2MPort]). Kept when the rest is cleared,
+     * so a screen that had to move off 8443 stays on the same port when it joins again.
+     */
+    var m2mPort: Int
+        get() = prefs.getInt(KEY_M2M_PORT, 0)
+        set(value) = prefs.edit { putInt(KEY_M2M_PORT, value) }
+
     fun clear() {
-        prefs.edit { clear() }
+        val port = m2mPort
+        prefs.edit {
+            clear()
+            if (port != 0) putInt(KEY_M2M_PORT, port)
+        }
         listOf(caFile, clientCertFile, crlFile).forEach { it.delete() }
     }
 
@@ -52,6 +64,10 @@ class ManagementStore(context: Context) {
             file.writeText(text)
             tmp.delete()
         }
+    }
+
+    private companion object {
+        const val KEY_M2M_PORT = "m2m_port"
     }
 
     private fun prefString(key: String) = object : kotlin.properties.ReadWriteProperty<Any?, String> {

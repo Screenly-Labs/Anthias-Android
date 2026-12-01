@@ -261,7 +261,7 @@ An Android screen can join an Anthias controller and be managed from its **Scree
 2. On the screen, open the web UI → **Settings → Multi-screen management**, paste it and click **Join controller**. Under **Advanced** you can give the screen's address if the controller can't reach it at the address it connects from.
 3. The screen shows a check code. Approve the screen on the controller once the codes match.
 
-From then on the controller manages the screen on **port 8443**, which must be reachable from the controller. The screen's own web UI is replaced by a "Managed by …" page with a **Leave management** button.
+From then on the controller manages the screen on **port 8443**, which must be reachable from the controller. Google Cast holds 8443 on many TV boxes (`com.google.android.apps.mediashell`). Then the screen takes the next free port up to 8452 when it joins, tells the controller, and keeps that port. The *Multi-screen management* page shows the port in use, and `adb logcat -s M2MServer` logs `EADDRINUSE` for each port that was taken. The screen's own web UI is replaced by a "Managed by …" page with a **Leave management** button.
 
 **Leave management** also withdraws a request that is still pending. If the join is still waiting on the controller, Leave, or the controller removing the screen, cancels that request and closes its connection at once. The screen renews its client certificate with the controller before it expires, over the status connection.
 

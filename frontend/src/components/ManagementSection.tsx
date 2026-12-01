@@ -57,7 +57,10 @@ export function ManagementSection() {
             <strong> Screens</strong> page, make sure the check code matches, then approve.
           </p>
           <div className="text-3xl font-black tracking-widest" aria-label="Check code">{data.check_code}</div>
-          <p className="form-hint">The request expires after 24 hours if nobody approves it.</p>
+          <p className="form-hint">
+            The request expires after 24 hours if nobody approves it. The controller reaches this screen on
+            port {data.port}.
+          </p>
           <div>
             <button type="button" className="app-btn app-btn--ghost" onClick={cancel} disabled={busy}>
               Cancel request
@@ -81,7 +84,8 @@ export function ManagementSection() {
             )}
             <p className="form-hint">
               Paste the join information from the controller's <strong>Screens</strong> page. The controller must
-              be able to reach this screen on port {data?.port ?? 8443}.
+              be able to reach this screen on port {data?.port ?? 8443}. If another app (Google Cast, on many TV
+              boxes) holds that port when you join, the screen uses the next free one, up to 8452.
             </p>
           </div>
           <button type="button" className="text-left text-sm underline w-fit" onClick={() => setAdvanced(v => !v)}>
