@@ -41,6 +41,12 @@ class ManagementService(
     /** Whether a port is free to bind; a test replaces it. */
     var portIsFree: (Int) -> Boolean = M2MPort::canBind
 
+    /** Whether Google Cast is installed and enabled, so 8443 is avoided (set by the server). */
+    var castInstalled: () -> Boolean = { false }
+
+    /** The port saved by the last listener, 0 for none (see [M2MPort.candidates]). */
+    val savedPort: Int get() = store.m2mPort
+
     private val joinClient = JoinClient()
 
     @Volatile var joinInProgress = false
@@ -85,7 +91,7 @@ class ManagementService(
     fun reportedPort(): Int = listeningPort() ?: if (state != ManagementStore.State.NONE) {
         m2mPort
     } else {
-        M2MPort.firstFree(M2MPort.candidates(store.m2mPort, controllerKnowsPort = false), portIsFree)
+        M2MPort.firstFree(M2MPort.candidates(savedPort, false, skipDefault = castInstalled()), portIsFree)
     }
 
     val controllerName: String get() = store.controllerName

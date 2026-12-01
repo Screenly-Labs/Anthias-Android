@@ -63,7 +63,7 @@ class M2MServer(
         // Once a join request has gone out, the controller only knows the port it named.
         val controllerKnowsPort = service.state != ManagementStore.State.NONE
         val (bound, socket) = M2MPort.bindFirst(
-            M2MPort.candidates(service.m2mPort, controllerKnowsPort),
+            M2MPort.candidates(service.savedPort, controllerKnowsPort, skipDefault = service.castInstalled()),
             onBusy = { busy, next -> logBusy(busy, next, controllerKnowsPort) },
         ) { candidate ->
             val socket = context.serverSocketFactory.createServerSocket() as SSLServerSocket

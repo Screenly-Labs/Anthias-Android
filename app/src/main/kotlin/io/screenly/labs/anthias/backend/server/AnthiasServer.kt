@@ -1,6 +1,7 @@
 package io.screenly.labs.anthias.backend.server
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.util.Log
 import io.ktor.server.application.Application
@@ -9,6 +10,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.screenly.labs.anthias.backend.database.AppDatabase
 import io.screenly.labs.anthias.backend.management.ControllerPush
+import io.screenly.labs.anthias.backend.management.M2MPort
 import io.screenly.labs.anthias.backend.management.M2MServer
 import io.screenly.labs.anthias.backend.management.ManagementService
 import io.screenly.labs.anthias.backend.management.ManagementStore
@@ -76,6 +78,7 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Tr
     val m2m = M2MServer(managementService, SERVER_PORT)
     managementService.listeningPort = { m2m.port }
     infoService.managementPort = managementService::reportedPort
+    managementService.castInstalled = { isEnabledPackage(context, M2MPort.CAST_PACKAGE) }
     val management = Management(
         service = managementService,
         m2m = m2m,
@@ -107,4 +110,11 @@ fun Application.module(services: Services, filesDir: String, assetManager: Asset
     configureHTTP()
     configureManagementGate(services.management.service, services.management.m2m, services.auth)
     configureRouting(services, filesDir, assetManager)
+}
+
+/** Whether [packageName] is installed and enabled (it must be listed under `<queries>` in the manifest). */
+private fun isEnabledPackage(context: Context, packageName: String): Boolean = try {
+    context.packageManager.getApplicationInfo(packageName, 0).enabled
+} catch (_: PackageManager.NameNotFoundException) {
+    false
 }

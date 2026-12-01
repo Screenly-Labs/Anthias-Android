@@ -75,4 +75,23 @@ class M2MPortTest {
             assertEquals(false, M2MPort.canBind(held.localPort))
         }
     }
+
+    @Test
+    fun `with Cast installed and no saved port, 8443 is skipped, even while still free after boot`() {
+        val ports = M2MPort.candidates(saved = 0, controllerKnowsPort = false, skipDefault = true)
+        assertEquals((8444..8452).toList(), ports)
+        assertEquals(8444, M2MPort.firstFree(ports) { true })
+    }
+
+    @Test
+    fun `with Cast installed, a saved port is still preferred, 8443 included`() {
+        assertEquals(
+            listOf(8445, 8444) + (8446..8452),
+            M2MPort.candidates(saved = 8445, controllerKnowsPort = false, skipDefault = true),
+        )
+        // A screen that joined on 8443 before Cast was there keeps it.
+        assertEquals(8443, M2MPort.candidates(saved = 8443, controllerKnowsPort = false, skipDefault = true).first())
+        // Once the controller has the port, only that one.
+        assertEquals(listOf(8443), M2MPort.candidates(saved = 0, controllerKnowsPort = true, skipDefault = true))
+    }
 }
