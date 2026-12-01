@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import io.screenly.labs.anthias.AnthiasApplication
 import io.screenly.labs.anthias.BuildConfig
+import io.screenly.labs.anthias.backend.management.M2MPort
 import io.screenly.labs.anthias.backend.server.SERVER_PORT
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -43,6 +44,9 @@ class InfoService(
     private val updateCheckService: UpdateCheckService,
 ) {
 
+    /** The multi-screen management port (8443 unless another app held it); set by the server. */
+    var managementPort: () -> Int = { M2MPort.DEFAULT }
+
     fun info(): JsonObject = buildJsonObject {
         put("viewlog", "Not yet implemented")
         health().forEach { (k, v) -> put(k, v) }
@@ -56,6 +60,7 @@ class InfoService(
             put("timezone", ZoneId.systemDefault().id)
             put("offset", utcOffset(now))
         }
+        put("management_port", managementPort())
         put("android", Json.encodeToJsonElement(deviceInfoService.getDeviceInfo()))
     }
 

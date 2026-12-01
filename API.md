@@ -212,6 +212,7 @@ Anthias's system information, from Android's system services, with the Android d
   "mac_address": null,
   "host_user": null,
   "time": { "iso": "2026-11-29T14:37:21+04:00", "timezone": "Asia/Dubai", "offset": "UTC+04:00" },
+  "management_port": 8443,
   "android": {
     "device_uptime_s": 19512, "app_uptime_s": 84,
     "device_manufacturer": "Amazon", "device_model": "AFTKA",
@@ -227,7 +228,7 @@ Anthias's system information, from Android's system services, with the Android d
 }
 ```
 
-`free_space` uses Django's `filesizeformat` (no-break space), as Anthias does.
+`free_space` uses Django's `filesizeformat` (no-break space), as Anthias does. `management_port` (Android only) is the multi-screen management port; see below.
 
 ### `POST /reboot`
 
@@ -263,7 +264,7 @@ With sign-in on, everything under `/api/` (except `/api/v2/auth/...`) and the `/
 
 ### Port 8443 (the controller)
 
-While the screen is joining, waiting for approval or managed, it listens on **port 8443** with its identity certificate, as Anthias does. A controller calls the same `/api/v2` endpoints there with `Authorization: Bearer <token>` (the token the screen gave it when joining); once approved, the TLS handshake also requires the controller's client certificate. Endpoints only served there:
+While the screen is joining, waiting for approval or managed, it listens on **port 8443** with its identity certificate, as Anthias does. If another app holds 8443 when the screen joins, it takes the next free port up to 8452 and names it in the join request (`screen_port`). Google Cast holds 8443 on many TV boxes. The screen keeps that port from then on, including after it leaves and joins again. `port` in `GET /api/v2/management` and `management_port` in `/api/v2/info` give the port in use. Controllers that predate this only accept 8443, so on those the join is refused until 8443 is free. A controller calls the same `/api/v2` endpoints there with `Authorization: Bearer <token>` (the token the screen gave it when joining); once approved, the TLS handshake also requires the controller's client certificate. Endpoints only served there:
 
 | Call | Purpose |
 |---|---|
@@ -285,11 +286,11 @@ While managed, port 8000's `/api/...` answers **403** except `/api/v2/management
 
 ### `POST /api/v2/management/join` (Android)
 
-`{"join_info": "anthias-join:…", "screen_host": "192.168.1.20"}` (`screen_host` optional). Needs sign-in to be on, as on Anthias. Asks the controller to add this screen; the controller calls back on port 8443 before it answers. **200** with the state, or **400** with the reason (wrong or expired join information, certificate mismatch, controller unreachable).
+`{"join_info": "anthias-join:…", "screen_host": "192.168.1.20"}` (`screen_host` optional). Needs sign-in to be on, as on Anthias. Asks the controller to add this screen; the controller calls back on the management port before it answers. **400** too when no port from 8443 to 8452 is free. **200** with the state, or **400** with the reason (wrong or expired join information, certificate mismatch, controller unreachable).
 
 ### `POST /api/v2/management/leave` (Android)
 
-Withdraws a request or leaves management: cancels a join request still waiting on the controller, forgets the controller's token and certificates and closes port 8443. **200** with the state.
+Withdraws a request or leaves management: cancels a join request still waiting on the controller, forgets the controller's token and certificates and closes the management port. **200** with the state.
 
 ---
 

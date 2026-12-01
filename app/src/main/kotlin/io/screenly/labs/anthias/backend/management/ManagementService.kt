@@ -32,8 +32,11 @@ class ManagementService(
     private val deviceName: () -> String,
     private val authEnabled: () -> Boolean,
 ) {
-    /** Called when the state changes, so the 8443 listener and the status connection follow it. */
+    /** Called when the state changes, so the management listener and the status connection follow it. */
     var onChange: (ManagementStore.State) -> Unit = {}
+
+    /** The port the management listener is open on, or null while it isn't (set by the server). */
+    var listeningPort: () -> Int? = { null }
 
     private val joinClient = JoinClient()
 
@@ -56,10 +59,20 @@ class ManagementService(
         return s
     }
 
-    /** Whether port 8443 should be open: while joining, waiting for approval, or managed. */
+    /** Whether the management port should be open: while joining, waiting for approval, or managed. */
     val listenerNeeded: Boolean get() = joinInProgress || state != ManagementStore.State.NONE
 
     val isManaged: Boolean get() = state == ManagementStore.State.APPROVED
+
+    /**
+     * The management port: 8443 unless something else held it when this screen joined (see [M2MPort]).
+     * The listener saves the port it opened, since that is what the controller is told.
+     */
+    var m2mPort: Int
+        get() = M2MPort.current(store.m2mPort)
+        set(value) {
+            store.m2mPort = value
+        }
 
     val controllerName: String get() = store.controllerName
     val controllerUrl: String get() = store.controllerUrl
@@ -73,7 +86,7 @@ class ManagementService(
         put("controller_url", if (s == ManagementStore.State.NONE) null else controllerWebUrl())
         put("check_code", if (s == ManagementStore.State.NONE) null else store.checkCode)
         put("screen_fingerprint", runCatching { NodeIdentity.fingerprint }.getOrNull())
-        put("port", M2M_PORT)
+        put("port", m2mPort)
     }
 
     private fun controllerWebUrl(): String {
@@ -137,16 +150,24 @@ class ManagementService(
         val token = ByteArray(TOKEN_BYTES).also { SecureRandom().nextBytes(it) }
             .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
-        // The controller calls back on 8443 with this token before it answers, so both must be ready first.
+        // The controller calls back on the management port with this token before it answers, so both
+        // must be ready first.
         store.tokenHash = Pki.sha256Hex(token.toByteArray())
         joinInProgress = true
         onChange(state)
+        val port = listeningPort() ?: run {
+            abortJoin()
+            throw bad(
+                "This screen could not open a management port: ports ${M2MPort.DEFAULT}–${M2MPort.LAST} are " +
+                    "all in use by other apps.",
+            )
+        }
 
         val payload = buildJsonObject {
             put("secret", info.secret)
             put("screen_name", deviceName().ifBlank { "Anthias ${ownFp.take(SHORT_FINGERPRINT_LEN)}" })
             put("screen_fp", ownFp)
-            put("screen_port", M2M_PORT)
+            put("screen_port", port)
             put("token", token)
             put("screen_cert", Pki.certPem(cert))
             put("csr", Pki.makeCsr(key, cert.publicKey, ownFp, Pki.ROLE_SCREEN))
@@ -242,7 +263,7 @@ class ManagementService(
         if (Pki.fingerprint(cert) == store.controllerFingerprint) store.controllerSpki = Pki.spkiSha256(cert.publicKey)
     }
 
-    // ---- calls from the controller (port 8443) ----
+    // ---- calls from the controller (the management port) ----
 
     /** The bearer token is the one given to the controller, and the request it belongs to is still live. */
     fun isControllerToken(token: String?): Boolean {
@@ -390,7 +411,6 @@ class ManagementService(
 
     companion object {
         private const val TAG = "Management"
-        const val M2M_PORT = 8443
         const val JOIN_PREFIX = "anthias-join:"
         const val JOIN_PATH = "/api/v2/controller/join"
         const val MAX_NAME_LEN = 80

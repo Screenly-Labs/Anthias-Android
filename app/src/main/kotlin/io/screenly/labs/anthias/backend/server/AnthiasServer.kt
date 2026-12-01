@@ -32,13 +32,13 @@ import kotlinx.coroutines.CoroutineScope
 
 const val SERVER_PORT = 8000
 
-/** Multi-screen management: the service, port 8443 and the status connection to the controller. */
+/** Multi-screen management: the service, the management port and the status connection to the controller. */
 class Management(
     val service: ManagementService,
     val m2m: M2MServer,
     val push: ControllerPush,
 ) {
-    /** Opens or closes port 8443 and the status connection to match the state. */
+    /** Opens or closes the management port and the status connection to match the state. */
     fun sync(scope: CoroutineScope) {
         try {
             if (service.listenerNeeded) m2m.start() else m2m.stop()
@@ -46,7 +46,7 @@ class Management(
             // Opening the port touches the keystore, TLS and sockets; any failure is logged and tried again next sync
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
-            Log.e("Management", "Could not open port ${ManagementService.M2M_PORT}", e)
+            Log.e("Management", "Could not open the management port", e)
         }
         if (service.isManaged) push.start(scope) else push.stop()
     }
@@ -73,9 +73,12 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Tr
         authEnabled = { authService.enabled },
     )
     deviceSettingsService.managementActive = { managementService.listenerNeeded }
+    val m2m = M2MServer(managementService, SERVER_PORT)
+    managementService.listeningPort = { m2m.port }
+    infoService.managementPort = { managementService.m2mPort }
     val management = Management(
         service = managementService,
-        m2m = M2MServer(managementService, SERVER_PORT),
+        m2m = m2m,
         push = ControllerPush(managementService, infoService::health, infoService::warnings),
     )
 

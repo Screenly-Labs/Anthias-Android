@@ -35,6 +35,7 @@ export function ManagedGate({ children }: { children: ReactNode }) {
           This screen is managed by a multi-screen controller. Its content and settings are changed on the
           controller; this page is read-only.
         </p>
+        <p className="form-hint">The controller reaches this screen on port {data.port}.</p>
         {data.controller_url && (
           <a className="app-btn app-btn--primary w-fit" href={data.controller_url} target="_blank" rel="noopener noreferrer">
             Open the controller
