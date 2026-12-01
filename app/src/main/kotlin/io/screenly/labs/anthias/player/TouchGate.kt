@@ -36,8 +36,7 @@ object TouchGate : PlaybackScheduler.TouchInput {
     /** The interactive page on screen, or null while the gate is closed. */
     @Volatile private var page: AssetEntity? = null
 
-    /** When the page on screen last had input (elapsedRealtime), or null if it hasn't. */
-    @Volatile private var lastInputAt: Long? = null
+    private val gesture = GestureGate { SystemClock.elapsedRealtime() }
 
     /** The sites the page on screen counts as its own: its address, and where its own redirects led. */
     private var ownOrigins: Set<String> = emptySet()
@@ -52,7 +51,7 @@ object TouchGate : PlaybackScheduler.TouchInput {
 
     override fun setInteractive(asset: AssetEntity?) {
         page = asset
-        lastInputAt = null
+        gesture.open = asset != null
         touchedViews.clear()
         ownOrigins = asset?.let { a ->
             // The page's own redirects (http to https, a sign-in hop) took it where it is now.
@@ -61,7 +60,7 @@ object TouchGate : PlaybackScheduler.TouchInput {
         } ?: emptySet()
     }
 
-    override fun msSinceInput(): Long? = lastInputAt?.let { SystemClock.elapsedRealtime() - it }
+    override fun msSinceInput(): Long? = gesture.lastInputAt?.let { SystemClock.elapsedRealtime() - it }
 
     override fun resetSession() {
         // Android's WebView has one cookie jar and one Web Storage for the whole app, so this clears
@@ -81,20 +80,12 @@ object TouchGate : PlaybackScheduler.TouchInput {
     fun allowTouch(event: MotionEvent): Boolean {
         // As on Anthias, only touchscreens: a mouse isn't passed on, so no pointer shows on the signage.
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
-        if (page != null) {
-            lastInputAt = SystemClock.elapsedRealtime()
-            return true
-        }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) onBlockedTouch()
-        return false
+        return gesture.allowTouch(event.actionMasked) { onBlockedTouch() }
     }
 
     /** From the activity: whether to pass [event] on. System keys (volume, Back, Home) always are. */
     fun allowKey(event: KeyEvent): Boolean {
-        if (event.isSystem) return true
-        if (page == null) return false
-        lastInputAt = SystemClock.elapsedRealtime()
-        return true
+        return event.isSystem || gesture.allowKey()
     }
 
     /** gapless's `configureWebView`: called for every WebView the player makes. */
@@ -146,9 +137,14 @@ object TouchGate : PlaybackScheduler.TouchInput {
         val asset = page
         // Only a page a visitor has touched is held to its site; until then it's the page's own doing.
         if (!request.isForMainFrame || asset == null || view !in touchedViews) return true
-        val url = request.url.toString()
-        val allowed = isAllowedNavigation(url, ownOrigins, asset.allowedSites())
-        if (!allowed) Log.i(TAG, "Blocked a link to another site")
+        val url = request.url
+        val allowed = isAllowedNavigation(url.toString(), ownOrigins, asset.allowedSites())
+        when {
+            allowed -> Unit
+            url.scheme?.lowercase() !in setOf("http", "https") ->
+                Log.i(TAG, "Blocked a ${url.scheme ?: "schemeless"}: link; only web pages can open")
+            else -> Log.i(TAG, "Blocked a link to another site")
+        }
         return allowed
     }
 }

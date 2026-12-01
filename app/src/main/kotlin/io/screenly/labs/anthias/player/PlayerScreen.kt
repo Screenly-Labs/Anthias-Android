@@ -20,7 +20,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val rotation by viewModel.rotation.collectAsStateWithLifecycle()
 
     var warmedUp by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -45,7 +44,6 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
         GaplessPlayer(
             controller = viewModel.controller,
             modifier = Modifier.fillMaxSize(),
-            rotation = rotation,
             webConfig = webConfig,
         )
         when {

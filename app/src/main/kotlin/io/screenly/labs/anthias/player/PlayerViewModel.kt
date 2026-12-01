@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github._514sid.gapless.GaplessController
-import io.github._514sid.gapless.GaplessRotation
 import io.screenly.labs.anthias.backend.database.AppDatabase
 import io.screenly.labs.anthias.backend.services.TouchStats
 import io.screenly.labs.anthias.player.repository.PlaybackBroadcaster
@@ -62,8 +61,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val state: StateFlow<PlaybackScheduler.State> = scheduler.state
 
-    private val _rotation = MutableStateFlow(GaplessRotation.Deg0)
-    val rotation: StateFlow<GaplessRotation> = _rotation.asStateFlow()
+    /** Anthias's `screen_rotation` setting, in degrees clockwise (see ScreenRotation). */
+    private val _rotation = MutableStateFlow(0)
+    val rotation: StateFlow<Int> = _rotation.asStateFlow()
 
     init {
         PlaybackControl.target = scheduler
@@ -71,7 +71,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         assetDao.observeEnabled()
             .combine(settingsDao.observeSettings()) { assets, settings -> assets to settings }
             .onEach { (assets, settings) ->
-                _rotation.value = ROTATIONS[settings?.screenRotation] ?: GaplessRotation.Deg0
+                _rotation.value = settings?.screenRotation ?: 0
                 scheduler.update(
                     assets = assets,
                     shuffle = settings?.shufflePlaylist ?: false,
@@ -86,10 +86,5 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         TouchGate.onBlockedTouch = {}
         TouchGate.setInteractive(null)
         super.onCleared()
-    }
-
-    private companion object {
-        /** Anthias's `screen_rotation` setting, in degrees. */
-        val ROTATIONS = mapOf(90 to GaplessRotation.Deg90, 180 to GaplessRotation.Deg180, 270 to GaplessRotation.Deg270)
     }
 }
