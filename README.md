@@ -272,6 +272,20 @@ Set it in the asset's **Edit** dialog (web pages: **Interactive (touch)**, **Res
 
 **Usage statistics:** unless they are turned off, the daily ping adds whether a touchscreen is attached, how many interactive pages are enabled and whether a touch home page is set. On days with touch activity it also sends the number of visits, their total length and how many lasted under 10 s, 10–60 s, 1–5 min and longer, plus touch-to-start jumps and touches that were ignored. Only counts: no addresses, positions or anything typed. Nothing is counted while usage statistics are off.
 
+**USB touch panels set up as a touchpad.** Many TV boxes run a USB touch panel as a touchpad (pointer mode): a tap only moves a hidden cursor, and no page gets a touch. `/api/v2/info` shows this. Under `android`, `touchscreen` is `false` and `touch_panels_in_pointer_mode` names the panel. `adb shell dumpsys input` shows `Touch Input Mapper (mode - POINTER)` for it.
+
+The fix is a system input device configuration (IDC) file for the panel. The app can't write it, even as device owner: it needs root (an `userdebug` build) or the box's firmware. Name the file after the panel's USB vendor and product ids from `adb shell getevent -lp` or `dumpsys input` (for example `Vendor_222a_Product_0001.idc`), then reboot:
+
+```bash
+adb root
+adb shell 'mkdir -p /data/system/devices/idc && printf "touch.deviceType = touchScreen\ntouch.orientationAware = 1\ndevice.internal = 0\n" > /data/system/devices/idc/Vendor_222a_Product_0001.idc'
+adb reboot
+```
+
+Afterwards `dumpsys input` shows `mode - DIRECT` and `/api/v2/info` shows `"touchscreen": true`.
+
+The player gets the touches natively, before the page does. So a drag the page pans (which a page sees as `pointercancel`, with no `pointerup`) still counts as use for the idle timer. Pages that need drags should set `touch-action: none` on the element.
+
 `adb logcat -s TouchGate PlaybackScheduler` shows the gate, blocked links, holds and resets. To try it without a touchscreen, `adb shell input tap 960 540` and `adb shell input swipe 960 800 960 300` send touches.
 
 ---

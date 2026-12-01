@@ -23,9 +23,11 @@ class DeviceInfoService(private val context: Context) {
     fun getDeviceInfo(): DeviceInfoResponse {
         // ── Uptime ─────────────────────────────────────────────────────────────
         val deviceUptimeS = SystemClock.elapsedRealtime() / 1_000
-        val appUptimeS = if (AnthiasApplication.startTimeMs > 0)
+        val appUptimeS = if (AnthiasApplication.startTimeMs > 0) {
             (System.currentTimeMillis() - AnthiasApplication.startTimeMs) / 1_000
-        else 0L
+        } else {
+            0L
+        }
 
         // ── Memory ─────────────────────────────────────────────────────────────
         val memoryInfo = ActivityManager.MemoryInfo()
@@ -41,8 +43,10 @@ class DeviceInfoService(private val context: Context) {
         val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY)
 
-        var screenWidth = 0; var screenHeight = 0
-        var physicalWidth = 0; var physicalHeight = 0
+        var screenWidth = 0
+        var screenHeight = 0
+        var physicalWidth = 0
+        var physicalHeight = 0
 
         if (display != null) {
             val metrics = DisplayMetrics()
@@ -59,21 +63,30 @@ class DeviceInfoService(private val context: Context) {
 
         val shellSizes = wmSizeFromShell()
         if (shellSizes != null) {
-            physicalWidth = shellSizes.first.x; physicalHeight = shellSizes.first.y
-            screenWidth = shellSizes.second.x; screenHeight = shellSizes.second.y
+            physicalWidth = shellSizes.first.x
+            physicalHeight = shellSizes.first.y
+            screenWidth = shellSizes.second.x
+            screenHeight = shellSizes.second.y
         }
 
         // ── Chipset & GPU ──────────────────────────────────────────────────────
-        val socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            Build.SOC_MANUFACTURER.takeIf { it != Build.UNKNOWN } else null
-        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            Build.SOC_MODEL.takeIf { it != Build.UNKNOWN } else null
+        val socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MANUFACTURER.takeIf { it != Build.UNKNOWN }
+        } else {
+            null
+        }
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL.takeIf { it != Build.UNKNOWN }
+        } else {
+            null
+        }
 
         val gpuVendor = systemProperty("ro.hardware.egl").ifEmpty {
             systemProperty("ro.hardware").ifEmpty { "Unknown" }
         }
         val gpuRenderer = queryGpuRenderer()
 
+        val touch = TouchInput.status(context)
         return DeviceInfoResponse(
             deviceUptimeS = deviceUptimeS,
             appUptimeS = appUptimeS,
@@ -98,6 +111,8 @@ class DeviceInfoService(private val context: Context) {
             physicalHeight = physicalHeight,
             densityDpi = context.resources.configuration.densityDpi,
             isForeground = AnthiasApplication.isForeground,
+            touchscreen = touch.touchscreen,
+            touchPanelsInPointerMode = touch.pointerModePanels,
             isMainActivityOnTop = AnthiasApplication.isMainActivityOnTop,
         )
     }
@@ -130,7 +145,8 @@ class DeviceInfoService(private val context: Context) {
             EGL14.eglInitialize(display, version, 0, version, 1)
 
             val configAttribs = intArrayOf(
-                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_RENDERABLE_TYPE,
+                EGL14.EGL_OPENGL_ES2_BIT,
                 EGL14.EGL_NONE,
             )
             val configs = arrayOfNulls<android.opengl.EGLConfig>(1)

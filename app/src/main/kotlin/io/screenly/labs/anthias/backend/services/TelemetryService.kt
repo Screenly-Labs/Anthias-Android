@@ -1,11 +1,9 @@
 package io.screenly.labs.anthias.backend.services
 
 import android.content.Context
-import android.hardware.input.InputManager
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import android.view.InputDevice
 import io.screenly.labs.anthias.backend.database.AssetDao
 import io.screenly.labs.anthias.backend.database.DeviceSettingsDao
 import io.screenly.labs.anthias.backend.models.isInteractive
@@ -149,11 +147,7 @@ class TelemetryService(
             Log.d(TAG, "asset query failed: $e")
             emptyList()
         }
-        val inputManager = context.getSystemService(InputManager::class.java)
-        val touchscreen = inputManager?.inputDeviceIds?.any { id ->
-            val device = inputManager.getInputDevice(id)
-            device != null && !device.isVirtual && device.supportsSource(InputDevice.SOURCE_TOUCHSCREEN)
-        } == true
+        val touchscreen = TouchInput.status(context).touchscreen
         return mapOf(
             "asset_interactive_count" to assets.count { it.isWebPage && it.isInteractive },
             "touchscreen_attached" to touchscreen,

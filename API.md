@@ -230,13 +230,14 @@ Anthias's system information, from Android's system services, with the Android d
     "ram_usage": 1153433600, "ram_total": 1981808640,
     "storage_free": 5690000000, "storage_total": 6200000000,
     "can_draw_overlays": true,
+    "touchscreen": true, "touch_panels_in_pointer_mode": [],
     "screen_width": 1920, "screen_height": 1080, "physical_width": 3840, "physical_height": 2160, "density_dpi": 320,
     "is_foreground": true, "is_main_activity_on_top": true
   }
 }
 ```
 
-`free_space` uses Django's `filesizeformat` (no-break space), as Anthias does. `management_port` (Android only) is the multi-screen management port; see below.
+`free_space` uses Django's `filesizeformat` (no-break space), as Anthias does. `management_port` (Android only) is the multi-screen management port; see below. Under `android`, `touchscreen` says whether a touchscreen is attached in direct mode, so taps reach interactive pages, and `touch_panels_in_pointer_mode` names touch panels Android runs as a touchpad, where taps do nothing (see [Touchscreens](README.md#touchscreens-and-interactive-pages)).
 
 ### `POST /reboot`
 
