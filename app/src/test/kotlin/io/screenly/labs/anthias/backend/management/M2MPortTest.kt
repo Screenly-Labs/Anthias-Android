@@ -56,4 +56,42 @@ class M2MPortTest {
         }
         assertEquals(listOf(8444 to null), busy)
     }
+
+    @Test
+    fun `the port to report is the first free one, as a join would take it`() {
+        val ports = M2MPort.candidates(saved = 0, controllerKnowsPort = false)
+        assertEquals(8443, M2MPort.firstFree(ports) { true })
+        // Google Cast holds 8443.
+        assertEquals(8444, M2MPort.firstFree(ports) { it != 8443 })
+        // A saved port stays first while it is free.
+        assertEquals(8445, M2MPort.firstFree(M2MPort.candidates(saved = 8445, controllerKnowsPort = false)) { true })
+        // Nothing free: the first, which a join then reports as taken.
+        assertEquals(8443, M2MPort.firstFree(ports) { false })
+    }
+
+    @Test
+    fun `a port another socket holds can't be bound`() {
+        java.net.ServerSocket(0).use { held ->
+            assertEquals(false, M2MPort.canBind(held.localPort))
+        }
+    }
+
+    @Test
+    fun `with Cast installed and no saved port, 8443 is skipped, even while still free after boot`() {
+        val ports = M2MPort.candidates(saved = 0, controllerKnowsPort = false, skipDefault = true)
+        assertEquals((8444..8452).toList(), ports)
+        assertEquals(8444, M2MPort.firstFree(ports) { true })
+    }
+
+    @Test
+    fun `with Cast installed, a saved port is still preferred, 8443 included`() {
+        assertEquals(
+            listOf(8445, 8444) + (8446..8452),
+            M2MPort.candidates(saved = 8445, controllerKnowsPort = false, skipDefault = true),
+        )
+        // A screen that joined on 8443 before Cast was there keeps it.
+        assertEquals(8443, M2MPort.candidates(saved = 8443, controllerKnowsPort = false, skipDefault = true).first())
+        // Once the controller has the port, only that one.
+        assertEquals(listOf(8443), M2MPort.candidates(saved = 0, controllerKnowsPort = true, skipDefault = true))
+    }
 }
