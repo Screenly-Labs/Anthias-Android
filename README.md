@@ -46,7 +46,7 @@ On a signage box, Anthias has to be what's on screen after a reboot and after so
 | **"Display over other apps"** | Anthias, about 10 s after its service starts | back to Anthias within 10 s | grant the permission |
 | none of these | the box's own launcher | the box's launcher | — |
 
-The server starts after a reboot either way, so a controller shows the screen as Online even when the player isn't in front. `adb logcat -s BootReceiver` says which of the above applies.
+After a reboot, after an update, and when the screen is unlocked, Anthias starts the player itself under any of the three setups. Android lets the device owner, the home app and apps with "Display over other apps" start an activity from the background. The server starts after a reboot either way, so a controller shows the screen as Online even when the player isn't in front. `adb logcat -s BootReceiver` says which of the above applies.
 
 ### Device owner
 
@@ -57,13 +57,15 @@ adb install anthias.apk
 adb shell dpm set-device-owner io.screenly.labs.anthias/io.screenly.labs.anthias.receiver.AnthiasDeviceAdminReceiver
 ```
 
+**Google TV:** the Google TV launcher (`com.google.android.tvlauncher`) stays the home app even for a device owner, and `cmd package set-home-activity` doesn't change that. The launcher comes up first after a reboot, and Anthias then starts the player in lock-task mode. When this happens, `adb logcat -s KioskMode` warns that Home still goes to the other launcher.
+
 To give the box back to its own launcher, factory-reset it. (`adb shell dpm remove-active-admin` only works on builds marked `testOnly`.)
 
 Device owner also lets the API reboot the box; see [Rebooting remotely](#rebooting-remotely-device-owner).
 
 ### Home app
 
-Anthias declares itself a home app (`CATEGORY_HOME`). Press Home and pick Anthias with **Always**, or set it under *Settings → Apps → Default apps → Home app*. The wording varies by box, and some TV launchers hide the choice. Over adb:
+Anthias declares itself a home app (`CATEGORY_HOME`). Press Home and pick Anthias with **Always**, or set it under *Settings → Apps → Default apps → Home app*. The wording varies by box, and some TV launchers hide the choice. Google TV's launcher can't be replaced this way. Use device owner there. Over adb:
 
 ```bash
 adb shell cmd package set-home-activity io.screenly.labs.anthias/.MainActivity
