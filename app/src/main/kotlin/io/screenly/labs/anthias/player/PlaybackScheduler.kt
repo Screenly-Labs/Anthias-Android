@@ -83,7 +83,9 @@ class PlaybackScheduler(
             playNext(onScreen.assetId)
         } else {
             if (current != null) current = fresh else awaiting = fresh
-            staged = null
+            // Re-stages only if what comes next changed. A publish arrives as several updates, and
+            // staging again the asset gapless already holds made the next cut wait out gapless's
+            // ready timeout, holding the asset on screen 10 s past its slot.
             stageNext()
         }
     }
@@ -126,10 +128,12 @@ class PlaybackScheduler(
     private fun stageNext() {
         val now = current ?: return
         val next = playlist.next(now.assetId) ?: return
-        if (next == staged) return
         val spec = toGapless(next) ?: return
+        // Same asset, same thing to play: what gapless has staged is still right. Only the entity
+        // is refreshed, so the cut uses its current slot length.
+        val alreadyStaged = staged?.let { it.assetId == next.assetId && toGapless(it) == spec } == true
         staged = next
-        runCatching { controller.prepareNext(spec) }
+        if (!alreadyStaged) runCatching { controller.prepareNext(spec) }
     }
 
     private fun goIdle() {
@@ -184,7 +188,9 @@ class PlaybackScheduler(
             }
             is GaplessEvent.PreloadError -> {
                 Log.w(TAG, "Could not load ${event.asset.id}: ${event.message}")
-                // Only the cut we asked for matters; a staged asset is loaded again on its turn.
+                // Only the cut we asked for matters; a staged asset is loaded again on its turn,
+                // or staged again by the next update.
+                if (event.asset.id == staged?.assetId) staged = null
                 if (event.asset.id == awaiting?.assetId) skipAfter(event.asset.id)
             }
             is GaplessEvent.PreloadMissed -> Log.w(TAG, "Preload of ${event.asset.id} took ${event.elapsedMs}ms")
