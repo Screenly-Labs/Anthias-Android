@@ -142,7 +142,7 @@ object TouchGate : PlaybackScheduler.TouchInput {
         when {
             allowed -> Unit
             url.scheme?.lowercase() !in setOf("http", "https") ->
-                Log.i(TAG, "Blocked a ${url.scheme ?: "schemeless"}: link; only web pages can open")
+                Log.i(TAG, "Blocked a link that isn't a web page (${url.scheme ?: "no scheme"}:)")
             else -> Log.i(TAG, "Blocked a link to another site")
         }
         return allowed
