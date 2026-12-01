@@ -75,7 +75,7 @@ suspend fun buildServer(db: AppDatabase, filesDir: String, context: Context): Tr
     deviceSettingsService.managementActive = { managementService.listenerNeeded }
     val m2m = M2MServer(managementService, SERVER_PORT)
     managementService.listeningPort = { m2m.port }
-    infoService.managementPort = { managementService.m2mPort }
+    infoService.managementPort = managementService::reportedPort
     val management = Management(
         service = managementService,
         m2m = m2m,

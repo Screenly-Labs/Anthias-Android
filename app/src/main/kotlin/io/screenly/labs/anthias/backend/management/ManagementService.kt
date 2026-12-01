@@ -38,6 +38,9 @@ class ManagementService(
     /** The port the management listener is open on, or null while it isn't (set by the server). */
     var listeningPort: () -> Int? = { null }
 
+    /** Whether a port is free to bind; a test replaces it. */
+    var portIsFree: (Int) -> Boolean = M2MPort::canBind
+
     private val joinClient = JoinClient()
 
     @Volatile var joinInProgress = false
@@ -74,6 +77,17 @@ class ManagementService(
             store.m2mPort = value
         }
 
+    /**
+     * The management port to show: the one open now; once a join request is out, the one the
+     * controller has; otherwise the one a join would take now, so a screen whose 8443 another app
+     * holds (Google Cast) doesn't claim 8443.
+     */
+    fun reportedPort(): Int = listeningPort() ?: if (state != ManagementStore.State.NONE) {
+        m2mPort
+    } else {
+        M2MPort.firstFree(M2MPort.candidates(store.m2mPort, controllerKnowsPort = false), portIsFree)
+    }
+
     val controllerName: String get() = store.controllerName
     val controllerUrl: String get() = store.controllerUrl
     val controllerFingerprint: String get() = store.controllerFingerprint
@@ -86,7 +100,7 @@ class ManagementService(
         put("controller_url", if (s == ManagementStore.State.NONE) null else controllerWebUrl())
         put("check_code", if (s == ManagementStore.State.NONE) null else store.checkCode)
         put("screen_fingerprint", runCatching { NodeIdentity.fingerprint }.getOrNull())
-        put("port", m2mPort)
+        put("port", reportedPort())
     }
 
     private fun controllerWebUrl(): String {

@@ -1,6 +1,9 @@
 package io.screenly.labs.anthias.backend.management
 
+import java.io.IOException
 import java.net.BindException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 
 /**
  * Which port the management listener uses. Anthias uses 8443, but on boxes with Google Cast built in
@@ -27,6 +30,23 @@ object M2MPort {
     fun candidates(saved: Int, controllerKnowsPort: Boolean): List<Int> {
         val first = current(saved)
         return if (controllerKnowsPort) listOf(first) else listOf(first) + RANGE.filter { it != first }
+    }
+
+    /**
+     * The port the listener would take if it opened now: the first of [ports] that [isFree], or the
+     * first one when none is (the join then fails with every port in use).
+     */
+    fun firstFree(ports: List<Int>, isFree: (Int) -> Boolean): Int = ports.firstOrNull(isFree) ?: ports.first()
+
+    /** Whether [port] can be bound right now, as the listener binds it. */
+    fun canBind(port: Int): Boolean = try {
+        ServerSocket().use {
+            it.reuseAddress = true
+            it.bind(InetSocketAddress(port))
+        }
+        true
+    } catch (_: IOException) {
+        false
     }
 
     /**
