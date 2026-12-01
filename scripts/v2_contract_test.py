@@ -66,6 +66,7 @@ def spec(name, mimetype, uri, **extra):
         'skip_asset_check': False, 'skip_ssl_verify': False,
         'play_days': [1, 2, 3, 4, 5, 6, 7], 'play_time_from': None, 'play_time_to': None,
         'refresh_interval_s': 0, 'custom_headers': {},
+        'interactive': False, 'idle_timeout_s': 60, 'allowed_sites': [], 'touch_home': False,
     }
     body.update(extra)
     return body
@@ -115,7 +116,8 @@ check('duplicate name gets a suffix', r.json().get('name') == f'Mirror page {RUN
 # PATCH with the controller's patch_body (no duration for an uploaded video)
 patch = {k: v for k, v in spec('Mirror clip (renamed)', 'video', '').items()
          if k in ('name', 'start_date', 'end_date', 'is_enabled', 'nocache', 'skip_asset_check', 'skip_ssl_verify',
-                  'play_days', 'play_time_from', 'play_time_to', 'refresh_interval_s', 'custom_headers')}
+                  'play_days', 'play_time_from', 'play_time_to', 'refresh_interval_s', 'custom_headers',
+                  'interactive', 'idle_timeout_s', 'allowed_sites', 'touch_home')}
 r = S.patch(f"{BASE}/assets/{video['asset_id']}", json=patch)
 check('PATCH video -> 200', r.status_code == 200 and r.json().get('name') == 'Mirror clip (renamed)', r.text)
 r = S.patch(f"{BASE}/assets/{video['asset_id']}", json={'duration': 999})
@@ -155,6 +157,42 @@ r = S.get(f'{BASE}/assets/control/asset&does-not-exist')
 check('control asset&unknown -> 404', r.status_code == 404, r.text)
 r = S.get(f'{BASE}/assets/control/sideways')
 check('control unknown command -> 400', r.status_code == 400, r.text)
+
+# ---- touch: interactive pages and touch to start ---------------------------
+
+check('touch defaults on an image',
+      (image.get('interactive'), image.get('idle_timeout_s'), image.get('allowed_sites'), image.get('touch_home'))
+      == (False, 60, [], False), image)
+r = S.post(f'{BASE}/assets', json=spec(f'Kiosk {RUN}', 'webpage', 'https://example.com/kiosk', interactive=True,
+                                       idle_timeout_s=90, allowed_sites=['Booking.example.com', '*.maps.example.com'],
+                                       touch_home=True))
+check('create interactive touch home page -> 201', r.status_code == 201, r.text)
+kiosk = r.json()
+created.append(kiosk['asset_id'])
+check('touch fields round-trip, sites canonical',
+      (kiosk.get('interactive'), kiosk.get('idle_timeout_s'), kiosk.get('allowed_sites'), kiosk.get('touch_home'))
+      == (True, 90, ['booking.example.com', '*.maps.example.com'], True), kiosk)
+check('touch settings live in metadata', kiosk['metadata'].get('interactive') is True, kiosk['metadata'])
+
+r = S.post(f'{BASE}/assets', json=spec(f'Kiosk two {RUN}', 'webpage', 'https://example.com/two', interactive=True))
+kiosk2 = r.json()
+created.append(kiosk2['asset_id'])
+r = S.patch(f"{BASE}/assets/{kiosk2['asset_id']}", json={'touch_home': True})
+check('touch_home moves to the other asset', r.status_code == 200 and r.json().get('touch_home') is True, r.text)
+check('only one touch home asset', S.get(f"{BASE}/assets/{kiosk['asset_id']}").json().get('touch_home') is False)
+r = S.patch(f"{BASE}/assets/{kiosk2['asset_id']}", json={'interactive': False})
+check('not interactive any more -> not touch home', r.json().get('touch_home') is False and r.json().get('interactive') is False, r.text)
+
+r = S.patch(f"{BASE}/assets/{page['asset_id']}", json={'touch_home': True})
+check('touch_home on a non-interactive page refused', r.status_code == 400 and 'touch_home' in r.json(), r.text)
+r = S.patch(f"{BASE}/assets/{image['asset_id']}", json={'interactive': True, 'touch_home': True})
+check('touch_home on an image refused', r.status_code == 400 and 'touch_home' in r.json(), r.text)
+r = S.patch(f"{BASE}/assets/{kiosk['asset_id']}", json={'idle_timeout_s': 4})
+check('idle_timeout_s below 5 refused', r.status_code == 400 and 'idle_timeout_s' in r.json(), r.text)
+r = S.patch(f"{BASE}/assets/{kiosk['asset_id']}", json={'idle_timeout_s': 3601})
+check('idle_timeout_s above 3600 refused', r.status_code == 400 and 'idle_timeout_s' in r.json(), r.text)
+r = S.patch(f"{BASE}/assets/{kiosk['asset_id']}", json={'allowed_sites': ['not valid']})
+check('invalid allowed site refused', r.status_code == 400 and 'allowed_sites' in r.json(), r.text)
 
 # ---- edge cases of the serializers -----------------------------------------
 

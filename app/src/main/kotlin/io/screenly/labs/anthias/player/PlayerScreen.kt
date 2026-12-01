@@ -34,7 +34,10 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
             enableChromeDebugging = BuildConfig.DEBUG,
             // gapless gives each WebView a black background, so a page that sets none of its own
             // showed as black text on black. A browser, and Anthias's own viewer, show white.
-            configureWebView = { view -> view.setBackgroundColor(android.graphics.Color.WHITE) },
+            configureWebView = { view ->
+                view.setBackgroundColor(android.graphics.Color.WHITE)
+                TouchGate.configure(view)
+            },
         )
     }
 

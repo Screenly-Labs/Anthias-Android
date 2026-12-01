@@ -40,4 +40,6 @@ data class AssetEntity(
     @ColumnInfo(name = "is_reachable") val isReachable: Boolean = true,
     @ColumnInfo(name = "last_reachability_check") val lastReachabilityCheck: Long? = null,
     val metadata: String = "{}",
+    /** Touch to start: a touch on any other asset jumps here. One asset at most (see AssetDao.setTouchHome). */
+    @ColumnInfo(name = "touch_home", defaultValue = "0") val touchHome: Boolean = false,
 )

@@ -29,6 +29,10 @@ data class AssetV2(
     val metadata: JsonObject,
     @SerialName("refresh_interval_s") val refreshIntervalS: Int,
     @SerialName("custom_headers") val customHeaders: Map<String, String>,
+    val interactive: Boolean,
+    @SerialName("idle_timeout_s") val idleTimeoutS: Int,
+    @SerialName("allowed_sites") val allowedSites: List<String>,
+    @SerialName("touch_home") val touchHome: Boolean,
 )
 
 /** `POST /api/v2/file_asset` response, as in Anthias. */

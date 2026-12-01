@@ -18,6 +18,7 @@ A self-contained Android digital signage player. The app runs a full HTTP server
 - **Real-time updates** — WebSocket pushes state changes to all connected clients instantly
 - **Multi-screen management** — an Anthias controller can join, manage and remove the screen (see [below](#multi-screen-management-joining-an-anthias-controller))
 - **Sign-in** — optional username and password for the web UI and API (see [Sign-in](#sign-in))
+- **Touchscreens** — interactive web pages people can use, which hold the playlist while in use and start over when left, plus touch to start (see [Touchscreens](#touchscreens-and-interactive-pages))
 - **Kiosk mode** — device owner, home app or "Display over other apps" keep the player on screen (see [Keeping the Player on Screen](#keeping-the-player-on-screen))
 - **Crash reporting and usage statistics** — crashes and errors go to Sentry, and a daily usage ping is sent, unless usage statistics are turned off (see [Crash reporting](#crash-reporting))
 
@@ -250,6 +251,28 @@ Both scripts download pinned, checksummed releases into `~/.cache`.
 - **Player** — gapless plays what it is told; the app owns the schedule. `PlaybackScheduler` picks each next asset with `Playlist` (Anthias's order, shuffle and day/time rules), stages it while the current one plays, and cuts when the slot runs out or a video ends. `PlaybackControl` lets the API skip. Assets that fail to play after the library's retries are disabled and logged; ones that fail to load are skipped.
 - **Server** — runs as an Android foreground service (`ServerService`). If port 8000 is already in use, the UI shows a countdown and retries.
 - **Frontend** — served from `app/src/main/assets/www/`. All routes fall through to `index.html` for SPA navigation.
+
+---
+
+## Touchscreens and interactive pages
+
+The same touch support as Anthias: a web page asset can be marked **interactive**, and people can then use it on a touchscreen like a kiosk. Everything else ignores input.
+
+- **Nobody touching it:** the page plays like any other and leaves when its duration is up.
+- **Someone using it:** the playlist waits on the page for as long as they keep using it, even past its duration. Its auto-refresh waits too.
+- **They walk away:** once nobody has touched it for its idle time (60 s by default), the web session is thrown away (cookies, cache and Web Storage) and the page loads afresh. If its duration is already up, the playlist moves on.
+- **Touch to start:** with one interactive page marked **Start here on touch**, a touch on any other asset jumps to that page. The touch only wakes the screen; it doesn't press anything. Afterwards the playlist carries on after the asset that was interrupted. A touch home page that is disabled or outside its schedule never overrides the playlist.
+- **Skips** from the API or a controller still move on at once, resetting a page that was in use.
+- **Staying on the page:** an interactive page can only open its own site (same scheme, host and port; where its own address redirects to counts too) and its **Allowed sites**. There's no long-press menu, file picker, download or pinch-zoom.
+- **Input:** touches and key presses only reach an interactive page. System keys (volume, Back, Home) work as before. As on Anthias, a mouse isn't passed on.
+
+Set it in the asset's **Edit** dialog (web pages: **Interactive (touch)**, **Reset after idle**, **Allowed sites**, **Start here on touch**), or with the `interactive`, `idle_timeout_s`, `allowed_sites` and `touch_home` fields of `/api/v2/assets` (see [API.md](API.md)). A controller publishes them to a managed screen with the rest of the asset.
+
+**Different from Anthias:** Android's WebView has a single cookie jar and Web Storage for the whole app, so an idle reset clears them for every web page on the screen, not only the interactive one. Pages that need a sign-in lose it at each reset.
+
+**Usage statistics:** unless they are turned off, the daily ping adds whether a touchscreen is attached, how many interactive pages are enabled and whether a touch home page is set. On days with touch activity it also sends the number of visits, their total length and how many lasted under 10 s, 10–60 s, 1–5 min and longer, plus touch-to-start jumps and touches that were ignored. Only counts: no addresses, positions or anything typed. Nothing is counted while usage statistics are off.
+
+`adb logcat -s TouchGate PlaybackScheduler` shows the gate, blocked links, holds and resets. To try it without a touchscreen, `adb shell input tap 960 540` and `adb shell input swipe 960 800 960 300` send touches.
 
 ---
 

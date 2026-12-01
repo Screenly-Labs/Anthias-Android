@@ -61,7 +61,11 @@ Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnai
   "last_reachability_check": null,
   "metadata": { "width": 1920, "height": 1080 },
   "refresh_interval_s": 0,
-  "custom_headers": {}
+  "custom_headers": {},
+  "interactive": false,
+  "idle_timeout_s": 60,
+  "allowed_sites": [],
+  "touch_home": false
 }
 ```
 
@@ -76,6 +80,10 @@ Android extras, not in Anthias: `GET /assets/errors`, `GET /assets/{id}/thumbnai
 | `metadata` | Read-only. `width`/`height` measured on upload, plus `refresh_interval_s` and `headers`. |
 | `refresh_interval_s` | Reload a web page every N seconds (0 = never), at most 86400. |
 | `custom_headers` | Up to 20 request headers for a web page. |
+| `interactive` | A web page people can use on a touchscreen (stored in `metadata`). See [Touchscreens](README.md#touchscreens-and-interactive-pages). |
+| `idle_timeout_s` | Seconds without a touch before an interactive page starts over: 5 to 3600, default 60. |
+| `allowed_sites` | Other sites an interactive page may open: hosts (`booking.example.com`), `*.example.com`, or origins (`https://pay.example.com:8443`). Up to 50; an invalid entry is a **400**. |
+| `touch_home` | Touch to start: a touch on any other asset jumps here. Only an interactive web page can have it (otherwise **400**); setting it on one asset takes it off the one that had it, and an asset that stops being interactive loses it. |
 
 ### `GET /assets`
 
@@ -83,7 +91,7 @@ All assets, in `play_order`.
 
 ### `POST /assets`
 
-Required: `name`, `uri`, `start_date`, `end_date`, `duration`, `mimetype`, `is_enabled`. Optional: `ext`, `nocache`, `play_order` (default: last), `skip_asset_check`, `skip_ssl_verify`, `is_processing`, `play_days`, `play_time_from`, `play_time_to`, `refresh_interval_s`, `custom_headers`.
+Required: `name`, `uri`, `start_date`, `end_date`, `duration`, `mimetype`, `is_enabled`. Optional: `ext`, `nocache`, `play_order` (default: last), `skip_asset_check`, `skip_ssl_verify`, `is_processing`, `play_days`, `play_time_from`, `play_time_to`, `refresh_interval_s`, `custom_headers`, `interactive`, `idle_timeout_s`, `allowed_sites`, `touch_home`.
 
 - `uri` is an `http`, `https`, `rtsp` or `rtsps` URL, or the `uri` from `POST /file_asset` (then pass its `ext` too; the file is renamed to `<asset_id><ext>`).
 - A video needs `duration: 0`; the device measures it, or answers `400 {"error": "Could not determine duration of video ..."}`.
@@ -97,7 +105,7 @@ Required: `name`, `uri`, `start_date`, `end_date`, `duration`, `mimetype`, `is_e
 
 ### `PUT /assets/{asset_id}` and `PATCH /assets/{asset_id}`
 
-Fields: `name`, `start_date`, `end_date`, `duration`, `is_enabled`, `nocache`, `play_order`, `skip_asset_check`, `skip_ssl_verify`, `is_processing`, `play_days`, `play_time_from`, `play_time_to`, `refresh_interval_s`, `custom_headers`. PUT requires `name`, `start_date`, `end_date`, `duration` and `is_enabled`; PATCH takes any of them. `uri` and `mimetype` can't change: add a new asset instead. A video's `duration` is ignored. `custom_headers: {}` clears the headers.
+Fields: `name`, `start_date`, `end_date`, `duration`, `is_enabled`, `nocache`, `play_order`, `skip_asset_check`, `skip_ssl_verify`, `is_processing`, `play_days`, `play_time_from`, `play_time_to`, `refresh_interval_s`, `custom_headers`, `interactive`, `idle_timeout_s`, `allowed_sites`, `touch_home`. PUT requires `name`, `start_date`, `end_date`, `duration` and `is_enabled`; PATCH takes any of them. `uri` and `mimetype` can't change: add a new asset instead. A video's `duration` is ignored. `custom_headers: {}` clears the headers.
 
 **Response** `200` with the asset.
 

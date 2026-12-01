@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github._514sid.gapless.GaplessController
 import io.github._514sid.gapless.GaplessRotation
 import io.screenly.labs.anthias.backend.database.AppDatabase
+import io.screenly.labs.anthias.backend.services.TouchStats
 import io.screenly.labs.anthias.player.repository.PlaybackBroadcaster
 import io.screenly.labs.anthias.player.repository.PlayerRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +50,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     broadcaster.broadcastError(assetId)
                 }
             }
-        }
+
+            override fun onTouchSession(seconds: Double) = TouchStats.recordSession(app, seconds)
+
+            override fun onTouchHomeWake() = TouchStats.record(app, TouchStats.HOME_WAKES)
+
+            override fun onIgnoredTouch() = TouchStats.record(app, TouchStats.IGNORED_TAPS)
+        },
+        touch = TouchGate,
     )
 
     val state: StateFlow<PlaybackScheduler.State> = scheduler.state
@@ -59,6 +67,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         PlaybackControl.target = scheduler
+        TouchGate.onBlockedTouch = scheduler::onBlockedTouch
         assetDao.observeEnabled()
             .combine(settingsDao.observeSettings()) { assets, settings -> assets to settings }
             .onEach { (assets, settings) ->
@@ -74,6 +83,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         if (PlaybackControl.target === scheduler) PlaybackControl.target = null
+        TouchGate.onBlockedTouch = {}
+        TouchGate.setInteractive(null)
         super.onCleared()
     }
 

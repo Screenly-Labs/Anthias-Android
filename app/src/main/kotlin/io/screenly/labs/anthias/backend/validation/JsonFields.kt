@@ -41,6 +41,9 @@ class JsonFields(private val body: JsonObject) {
 
     fun isNull(name: String) = body[name] is JsonNull
 
+    /** The raw value, or null when the field is absent. */
+    fun element(name: String): JsonElement? = body[name]
+
     private fun raw(name: String, required: Boolean): JsonElement? {
         val value = body[name]
         if (value == null) {

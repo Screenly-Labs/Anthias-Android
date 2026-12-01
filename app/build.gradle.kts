@@ -71,6 +71,11 @@ android {
         disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
 
+    testOptions {
+        // android.util.Log and friends are no-ops on the JVM instead of throwing
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildFeatures {
         viewBinding = true
         compose = true
