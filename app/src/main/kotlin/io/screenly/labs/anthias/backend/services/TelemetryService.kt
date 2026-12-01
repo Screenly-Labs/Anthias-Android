@@ -6,6 +6,8 @@ import android.provider.Settings
 import android.util.Log
 import io.screenly.labs.anthias.backend.database.AssetDao
 import io.screenly.labs.anthias.backend.database.DeviceSettingsDao
+import io.screenly.labs.anthias.backend.models.isInteractive
+import io.screenly.labs.anthias.backend.models.isWebPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +35,7 @@ private const val PREF_DEVICE_ID = "device_id"
 private const val PREF_LAST_SENT = "last_sent_ms"
 private const val DEVICE_ID_LENGTH = 15
 private const val COOLDOWN_MS = 24L * 60 * 60 * 1_000
-private const val CHECK_INTERVAL_MS = 60L * 60 * 1_000  // check every hour
+private const val CHECK_INTERVAL_MS = 60L * 60 * 1_000 // check every hour
 
 private val DEVICE_ID_CHARS = ('a'..'z') + ('0'..'9')
 
@@ -56,7 +58,8 @@ class TelemetryService(
     private suspend fun sendTelemetry() {
         if (UsageStatistics.isOptedOut(context) || isOnCooldown()) return
 
-        val payload = buildPayload()
+        val touch = TouchStats.snapshot(context)
+        val payload = buildPayload(touch)
 
         val sent = withContext(Dispatchers.IO) {
             postPayload(payload)
@@ -64,6 +67,7 @@ class TelemetryService(
 
         if (sent) {
             prefs.edit().putLong(PREF_LAST_SENT, System.currentTimeMillis()).apply()
+            TouchStats.consume(context, touch)
         }
     }
 
@@ -85,7 +89,7 @@ class TelemetryService(
         return id
     }
 
-    private suspend fun buildPayload(): JSONObject {
+    private suspend fun buildPayload(touch: Map<String, Long>): JSONObject {
         val settings = settingsDao.getSettings()
         val assetCounts = getAssetCounts()
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -110,17 +114,45 @@ class TelemetryService(
             put("asset_image_count", assetCounts["asset_image_count"])
             put("asset_video_count", assetCounts["asset_video_count"])
             put("asset_webpage_count", assetCounts["asset_webpage_count"])
+            touchSetup().forEach { (k, v) -> put(k, v) }
+        }
+        val events = JSONArray().put(
+            JSONObject().apply {
+                put("name", "device_active")
+                put("params", params)
+            }
+        )
+        TouchStats.activityParams(touch)?.let { activity ->
+            events.put(
+                JSONObject().apply {
+                    put("name", "touch_activity")
+                    put("params", JSONObject(activity))
+                }
+            )
         }
 
         return JSONObject().apply {
             put("client_id", getDeviceId())
-            put("events", JSONArray().put(
-                JSONObject().apply {
-                    put("name", "device_active")
-                    put("params", params)
-                }
-            ))
+            put("events", events)
         }
+    }
+
+    /** Whether touch is set up on this screen, as Anthias reports it on `device_active`. */
+    private suspend fun touchSetup(): Map<String, Any> {
+        val assets = try {
+            dao.getAll().filter { it.isEnabled }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "asset query failed: $e")
+            emptyList()
+        }
+        val touchscreen = TouchInput.status(context).touchscreen
+        return mapOf(
+            "asset_interactive_count" to assets.count { it.isWebPage && it.isInteractive },
+            "touchscreen_attached" to touchscreen,
+            "touch_home_set" to assets.any { it.touchHome },
+        )
     }
 
     private suspend fun getAssetCounts(): Map<String, Int> {
@@ -164,7 +196,7 @@ class TelemetryService(
             conn.doOutput = true
 
             conn.outputStream.use { it.write(payload.toString().toByteArray()) }
-            conn.responseCode  // trigger the request
+            conn.responseCode // trigger the request
             conn.disconnect()
             true
         } catch (e: Exception) {

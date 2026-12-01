@@ -5,6 +5,7 @@ import { ALL_DAYS, NO_END, NO_START, isStreamMime, isUnboundedEnd, isUnboundedSt
 import { SourceSection } from './SourceSection'
 import { ScheduleSection } from './ScheduleSection'
 import { WebpageSection } from './WebpageSection'
+import { parseAllowedSites } from './allowedSites'
 
 export type SourceType = 'file' | 'url' | 'stream'
 
@@ -52,6 +53,10 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
   const [playTimeTo, setPlayTimeTo] = useState(toTimeInput(asset?.play_time_to))
   const [nocache, setNocache] = useState(asset?.nocache ?? false)
   const [refreshInterval, setRefreshInterval] = useState(asset?.refresh_interval_s ? String(asset.refresh_interval_s) : '')
+  const [interactive, setInteractive] = useState(asset?.interactive ?? false)
+  const [idleTimeout, setIdleTimeout] = useState(String(asset?.idle_timeout_s ?? 60))
+  const [allowedSites, setAllowedSites] = useState((asset?.allowed_sites ?? []).join('\n'))
+  const [touchHome, setTouchHome] = useState(asset?.touch_home ?? false)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
 
@@ -66,6 +71,9 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
     if (!name) setName(suggestedName)
   }
 
+  const cat = isEdit ? mimeCategory(asset?.mimetype) : sourceType === 'url' ? 'webpage' : sourceType === 'stream' ? 'video' : 'image'
+  const showWebpageOptions = cat === 'webpage' || (sourceType === 'url' && !isEdit)
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
@@ -77,6 +85,11 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
     const start_date = startDate === initialStart && asset ? asset.start_date : (startDate ? `${startDate}T00:00:00Z` : NO_START)
     const end_date = endDate === initialEnd && asset ? asset.end_date : (endDate ? `${endDate}T23:59:59Z` : NO_END)
     const parsedDuration = duration !== '' ? Math.max(0, Math.round(parseFloat(duration))) : defaultDuration
+    const parsedIdle = idleTimeout !== '' ? Math.round(parseFloat(idleTimeout)) : 60
+    if (showWebpageOptions && interactive && !(parsedIdle >= 5 && parsedIdle <= 3600)) {
+      onError('Reset after idle must be 5 to 3600 seconds')
+      return
+    }
 
     const fields: AssetUpdate = {
       name: name.trim(),
@@ -89,6 +102,15 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
       play_time_from: playTimeFrom || null,
       play_time_to: playTimeTo || null,
       refresh_interval_s: refreshInterval ? parseInt(refreshInterval) : 0,
+    }
+    if (showWebpageOptions) {
+      // Touch settings exist for web pages only. Turning interactive off also gives up touch home.
+      fields.interactive = interactive
+      if (interactive) {
+        fields.idle_timeout_s = parsedIdle
+        fields.allowed_sites = parseAllowedSites(allowedSites)
+      }
+      fields.touch_home = interactive && touchHome
     }
 
     try {
@@ -131,9 +153,7 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
     }
   }
 
-  const cat = isEdit ? mimeCategory(asset?.mimetype) : sourceType === 'url' ? 'webpage' : sourceType === 'stream' ? 'video' : 'image'
   const durationLocked = isVideo || (!isEdit && sourceType === 'file' && !!file?.type.startsWith('video/'))
-  const showWebpageOptions = cat === 'webpage' || (sourceType === 'url' && !isEdit)
 
   return (
     <div className="modal-overlay" onClick={() => !uploading && onClose()}>
@@ -210,6 +230,14 @@ export function AssetForm({ asset, defaultDuration, onClose, onSaved, onError }:
               onRefreshIntervalChange={setRefreshInterval}
               nocache={nocache}
               onNocacheChange={setNocache}
+              interactive={interactive}
+              onInteractiveChange={setInteractive}
+              idleTimeout={idleTimeout}
+              onIdleTimeoutChange={setIdleTimeout}
+              allowedSites={allowedSites}
+              onAllowedSitesChange={setAllowedSites}
+              touchHome={touchHome}
+              onTouchHomeChange={setTouchHome}
               disabled={uploading}
             />
           )}

@@ -11,12 +11,21 @@ import io.screenly.labs.anthias.backend.models.ISO_DAYS
 import io.screenly.labs.anthias.backend.models.MAX_ASSET_HEADERS
 import io.screenly.labs.anthias.backend.models.MILLIS_PER_SECOND
 import io.screenly.labs.anthias.backend.models.REFRESH_INTERVAL_S_MAX
+import io.screenly.labs.anthias.backend.models.TOUCH_HOME_ERROR
+import io.screenly.labs.anthias.backend.models.allowedSites
+import io.screenly.labs.anthias.backend.models.canBeTouchHome
+import io.screenly.labs.anthias.backend.models.clampIdleTimeout
 import io.screenly.labs.anthias.backend.models.customHeaders
+import io.screenly.labs.anthias.backend.models.foldTouchFields
+import io.screenly.labs.anthias.backend.models.idleTimeoutS
 import io.screenly.labs.anthias.backend.models.instantOfMicros
 import io.screenly.labs.anthias.backend.models.isActive
+import io.screenly.labs.anthias.backend.models.isInteractive
+import io.screenly.labs.anthias.backend.models.isInteractiveValue
 import io.screenly.labs.anthias.backend.models.isLocalFile
 import io.screenly.labs.anthias.backend.models.isVideo
 import io.screenly.labs.anthias.backend.models.metadataObject
+import io.screenly.labs.anthias.backend.models.normalizeAllowedSites
 import io.screenly.labs.anthias.backend.models.normalizeTime
 import io.screenly.labs.anthias.backend.models.playDaysList
 import io.screenly.labs.anthias.backend.models.refreshIntervalS
@@ -25,6 +34,8 @@ import io.screenly.labs.anthias.backend.validation.JsonFields
 import io.screenly.labs.anthias.backend.validation.RequestValidators
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -83,6 +94,8 @@ class AssetService(
             parseRefreshInterval(f)?.let { put("refresh_interval_s", JsonPrimitive(it)) }
             parseHeaders(f)?.takeIf { it.isNotEmpty() }?.let { put("headers", it) }
         }.toMutableMap()
+        foldTouchFields(f, metadata)
+        val touchHome = touchHomeOnCreate(f, mimetype, metadata)
         val finalDuration = measure(uri, rawUri, mimetype, duration, metadata)
 
         val playOrder = f.long("play_order")?.toInt() ?: ((dao.getMaxOrder() ?: -1) + 1)
@@ -107,8 +120,18 @@ class AssetService(
             metadata = JsonObject(metadata).toString(),
         )
         dao.insert(entity)
+        if (touchHome) dao.setTouchHome(id, true)
         thumbnailService.generateThumbnailAsync(entity)
-        return entity.toV2()
+        return entity.copy(touchHome = touchHome).toV2()
+    }
+
+    /** `touch_home` on a new asset; only an interactive web page can have it. */
+    private fun touchHomeOnCreate(f: JsonFields, mimetype: String, metadata: Map<String, JsonElement>): Boolean {
+        val touchHome = f.boolean("touch_home") == true
+        if (touchHome && ("web" !in mimetype || !isInteractiveValue(metadata["interactive"]))) {
+            throw ApiError.field("touch_home", TOUCH_HOME_ERROR)
+        }
+        return touchHome
     }
 
     /** PUT (`partial = false`) and PATCH. The URI and type of an asset never change. */
@@ -118,11 +141,18 @@ class AssetService(
         val required = !partial
         if (required) f.requireAll("name", "start_date", "end_date", "duration", "is_enabled")
 
-        val updated = withSchedule(withOptionalFields(existing, f), f, required).copy(
+        var updated = withSchedule(withOptionalFields(existing, f), f, required).copy(
             name = f.string("name", required = required) ?: existing.name,
             metadata = updatedMetadata(existing, f),
         )
+        // Never written through the plain update: setTouchHome() clears the previous home first, and
+        // an asset that stops being interactive stops being home too.
+        val touchHome = f.boolean("touch_home")
+        if (touchHome == true && !updated.canBeTouchHome) throw ApiError.field("touch_home", TOUCH_HOME_ERROR)
+        val home = touchHome ?: (existing.touchHome && updated.canBeTouchHome)
         dao.update(updated)
+        if (home || existing.touchHome) dao.setTouchHome(id, home)
+        updated = updated.copy(touchHome = home)
 
         if (!existing.isEnabled && updated.isEnabled) errorDao.deleteByAssetId(id)
         if (existing.isEnabled && !updated.isEnabled) WebSocketService.broadcast("asset_disabled", id)
@@ -241,6 +271,7 @@ class AssetService(
         val metadata = existing.metadataObject().toMutableMap()
         parseRefreshInterval(f)?.let { metadata["refresh_interval_s"] = JsonPrimitive(it) }
         parseHeaders(f)?.let { if (it.isEmpty()) metadata.remove("headers") else metadata["headers"] = it }
+        foldTouchFields(f, metadata)
         return JsonObject(metadata).toString()
     }
 
@@ -352,9 +383,18 @@ fun AssetEntity.toV2(now: Instant = Instant.now()) = AssetV2(
             m.toMutableMap().apply {
                 if ("refresh_interval_s" in m) put("refresh_interval_s", JsonPrimitive(refreshIntervalS()))
                 if ("headers" in m) put("headers", JsonObject(customHeaders().mapValues { JsonPrimitive(it.value) }))
+                if ("interactive" in m) put("interactive", JsonPrimitive(isInteractive))
+                if ("idle_timeout_s" in m) put("idle_timeout_s", JsonPrimitive(clampIdleTimeout(m["idle_timeout_s"])))
+                if ("allowed_sites" in m) {
+                    put("allowed_sites", JsonArray(normalizeAllowedSites(m["allowed_sites"]).map(::JsonPrimitive)))
+                }
             }
         )
     },
     refreshIntervalS = refreshIntervalS(),
     customHeaders = customHeaders(),
+    interactive = isInteractive,
+    idleTimeoutS = idleTimeoutS(),
+    allowedSites = allowedSites(),
+    touchHome = touchHome,
 )

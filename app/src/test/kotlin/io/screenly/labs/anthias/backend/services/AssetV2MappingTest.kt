@@ -136,7 +136,8 @@ class AssetV2MappingTest {
                 "asset_id", "name", "uri", "start_date", "end_date", "duration", "mimetype", "is_enabled",
                 "nocache", "play_order", "skip_asset_check", "skip_ssl_verify", "is_active", "is_processing",
                 "play_days", "play_time_from", "play_time_to", "is_reachable", "last_reachability_check",
-                "metadata", "refresh_interval_s", "custom_headers",
+                "metadata", "refresh_interval_s", "custom_headers", "interactive", "idle_timeout_s",
+                "allowed_sites", "touch_home",
             ),
             fields.keys,
         )

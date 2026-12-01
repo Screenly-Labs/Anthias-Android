@@ -3,6 +3,7 @@ package io.screenly.labs.anthias.player
 import io.screenly.labs.anthias.backend.database.AssetEntity
 import io.screenly.labs.anthias.backend.models.ALL_DAYS
 import io.screenly.labs.anthias.backend.models.MICROS_PER_MILLI
+import io.screenly.labs.anthias.backend.models.canBeTouchHome
 import io.screenly.labs.anthias.backend.models.isActive
 import io.screenly.labs.anthias.backend.models.normalizeTime
 import io.screenly.labs.anthias.backend.models.playDaysList
@@ -67,6 +68,13 @@ class Playlist(
     fun get(id: String): AssetEntity? = assets.firstOrNull { it.assetId == id }
 
     fun hasActive(now: Instant = Instant.now()): Boolean = assets.any { it.isActive(now, zone()) }
+
+    /**
+     * The asset a touch on another asset jumps to (touch to start): the touch home asset, as long as
+     * it is active and still an interactive web page. It never overrides the schedule.
+     */
+    fun touchHome(now: Instant = Instant.now()): AssetEntity? =
+        assets.firstOrNull { it.touchHome }?.takeIf { it.canBeTouchHome && it.isActive(now, zone()) }
 
     /**
      * The next active asset after [currentId]: from the top when it's null or unknown, and after

@@ -53,4 +53,17 @@ interface AssetDao {
 
     @Query("SELECT mimetype FROM assets WHERE is_enabled = 1")
     suspend fun getEnabledMimetypes(): List<String>
+
+    @Query("UPDATE assets SET touch_home = 0 WHERE touch_home = 1 AND asset_id != :id")
+    suspend fun clearOtherTouchHome(id: String)
+
+    @Query("UPDATE assets SET touch_home = :value WHERE asset_id = :id")
+    suspend fun updateTouchHome(id: String, value: Boolean)
+
+    /** Makes [id] the touch home asset, or stops it being one. Only one asset holds it, as in Anthias. */
+    @Transaction
+    suspend fun setTouchHome(id: String, value: Boolean) {
+        if (value) clearOtherTouchHome(id)
+        updateTouchHome(id, value)
+    }
 }

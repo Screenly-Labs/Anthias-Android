@@ -3,6 +3,10 @@ package io.screenly.labs.anthias.backend.routes
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.screenly.labs.anthias.backend.models.IDLE_TIMEOUT_S_DEFAULT
+import io.screenly.labs.anthias.backend.models.IDLE_TIMEOUT_S_MAX
+import io.screenly.labs.anthias.backend.models.IDLE_TIMEOUT_S_MIN
+import io.screenly.labs.anthias.backend.models.MAX_ALLOWED_SITES
 import io.screenly.labs.anthias.backend.openapi.Components
 import io.screenly.labs.anthias.backend.openapi.OpenApiInfo
 import io.screenly.labs.anthias.backend.openapi.OpenApiSpec
@@ -57,7 +61,9 @@ private val allSpecs = listOf(
     managementStatusSpec, managementJoinSpec, managementLeaveSpec, pairingCertificateSpec, pairingSpec,
 )
 
-private fun objectSchema(vararg properties: Pair<String, JsonElement>): JsonElement =
+private fun objectSchema(vararg properties: Pair<String, JsonElement>): JsonElement = objectSchema(properties.asList())
+
+private fun objectSchema(properties: List<Pair<String, JsonElement>>): JsonElement =
     buildJsonObject {
         put("type", "object")
         put(
@@ -70,91 +76,114 @@ private fun objectSchema(vararg properties: Pair<String, JsonElement>): JsonElem
         )
     }
 
+/** Touch (interactive pages and touch to start), as in Anthias's `AssetSerializerV2`. */
+private val touchProperties: List<Pair<String, JsonElement>> = listOf(
+    "interactive" to boolSchema(),
+    "idle_timeout_s" to buildJsonObject {
+        put("type", "integer")
+        put("minimum", IDLE_TIMEOUT_S_MIN)
+        put("maximum", IDLE_TIMEOUT_S_MAX)
+        put("default", IDLE_TIMEOUT_S_DEFAULT)
+    },
+    "allowed_sites" to buildJsonObject {
+        put("type", "array")
+        put("items", stringSchema())
+        put("maxItems", MAX_ALLOWED_SITES)
+    },
+    "touch_home" to boolSchema(),
+)
+
 private val componentSchemas: Map<String, JsonElement> = buildMap {
     put(
         "Asset",
         objectSchema(
-            "asset_id" to stringSchema(),
-            "name" to stringSchema(),
-            "uri" to stringSchema(),
-            "start_date" to stringSchema(),
-            "end_date" to stringSchema(),
-            "duration" to intSchema(),
-            "mimetype" to stringSchema(),
-            "is_enabled" to boolSchema(),
-            "nocache" to boolSchema(),
-            "play_order" to intSchema(),
-            "skip_asset_check" to boolSchema(),
-            "skip_ssl_verify" to boolSchema(),
-            "is_active" to boolSchema(),
-            "is_processing" to boolSchema(),
-            "play_days" to buildJsonObject {
-                put("type", "array")
-                put("items", intSchema())
-            },
-            "play_time_from" to stringSchema(),
-            "play_time_to" to stringSchema(),
-            "is_reachable" to boolSchema(),
-            "last_reachability_check" to stringSchema(),
-            "metadata" to buildJsonObject { put("type", "object") },
-            "refresh_interval_s" to intSchema(),
-            "custom_headers" to buildJsonObject {
-                put("type", "object")
-                put("additionalProperties", stringSchema())
-            },
+            listOf(
+                "asset_id" to stringSchema(),
+                "name" to stringSchema(),
+                "uri" to stringSchema(),
+                "start_date" to stringSchema(),
+                "end_date" to stringSchema(),
+                "duration" to intSchema(),
+                "mimetype" to stringSchema(),
+                "is_enabled" to boolSchema(),
+                "nocache" to boolSchema(),
+                "play_order" to intSchema(),
+                "skip_asset_check" to boolSchema(),
+                "skip_ssl_verify" to boolSchema(),
+                "is_active" to boolSchema(),
+                "is_processing" to boolSchema(),
+                "play_days" to buildJsonObject {
+                    put("type", "array")
+                    put("items", intSchema())
+                },
+                "play_time_from" to stringSchema(),
+                "play_time_to" to stringSchema(),
+                "is_reachable" to boolSchema(),
+                "last_reachability_check" to stringSchema(),
+                "metadata" to buildJsonObject { put("type", "object") },
+                "refresh_interval_s" to intSchema(),
+                "custom_headers" to buildJsonObject {
+                    put("type", "object")
+                    put("additionalProperties", stringSchema())
+                },
+            ) + touchProperties,
         )
     )
     put(
         "AssetCreate",
         objectSchema(
-            "name" to stringSchema(),
-            "uri" to stringSchema(),
-            "ext" to stringSchema(),
-            "start_date" to stringSchema(),
-            "end_date" to stringSchema(),
-            "duration" to intSchema(),
-            "mimetype" to stringSchema(),
-            "is_enabled" to boolSchema(),
-            "nocache" to boolSchema(),
-            "play_order" to intSchema(),
-            "skip_asset_check" to boolSchema(),
-            "skip_ssl_verify" to boolSchema(),
-            "play_days" to buildJsonObject {
-                put("type", "array")
-                put("items", intSchema())
-            },
-            "play_time_from" to stringSchema(),
-            "play_time_to" to stringSchema(),
-            "refresh_interval_s" to intSchema(),
-            "custom_headers" to buildJsonObject {
-                put("type", "object")
-                put("additionalProperties", stringSchema())
-            },
+            listOf(
+                "name" to stringSchema(),
+                "uri" to stringSchema(),
+                "ext" to stringSchema(),
+                "start_date" to stringSchema(),
+                "end_date" to stringSchema(),
+                "duration" to intSchema(),
+                "mimetype" to stringSchema(),
+                "is_enabled" to boolSchema(),
+                "nocache" to boolSchema(),
+                "play_order" to intSchema(),
+                "skip_asset_check" to boolSchema(),
+                "skip_ssl_verify" to boolSchema(),
+                "play_days" to buildJsonObject {
+                    put("type", "array")
+                    put("items", intSchema())
+                },
+                "play_time_from" to stringSchema(),
+                "play_time_to" to stringSchema(),
+                "refresh_interval_s" to intSchema(),
+                "custom_headers" to buildJsonObject {
+                    put("type", "object")
+                    put("additionalProperties", stringSchema())
+                },
+            ) + touchProperties,
         )
     )
     put(
         "AssetUpdate",
         objectSchema(
-            "name" to stringSchema(),
-            "start_date" to stringSchema(),
-            "end_date" to stringSchema(),
-            "duration" to intSchema(),
-            "is_enabled" to boolSchema(),
-            "nocache" to boolSchema(),
-            "play_order" to intSchema(),
-            "skip_asset_check" to boolSchema(),
-            "skip_ssl_verify" to boolSchema(),
-            "play_days" to buildJsonObject {
-                put("type", "array")
-                put("items", intSchema())
-            },
-            "play_time_from" to stringSchema(),
-            "play_time_to" to stringSchema(),
-            "refresh_interval_s" to intSchema(),
-            "custom_headers" to buildJsonObject {
-                put("type", "object")
-                put("additionalProperties", stringSchema())
-            },
+            listOf(
+                "name" to stringSchema(),
+                "start_date" to stringSchema(),
+                "end_date" to stringSchema(),
+                "duration" to intSchema(),
+                "is_enabled" to boolSchema(),
+                "nocache" to boolSchema(),
+                "play_order" to intSchema(),
+                "skip_asset_check" to boolSchema(),
+                "skip_ssl_verify" to boolSchema(),
+                "play_days" to buildJsonObject {
+                    put("type", "array")
+                    put("items", intSchema())
+                },
+                "play_time_from" to stringSchema(),
+                "play_time_to" to stringSchema(),
+                "refresh_interval_s" to intSchema(),
+                "custom_headers" to buildJsonObject {
+                    put("type", "object")
+                    put("additionalProperties", stringSchema())
+                },
+            ) + touchProperties,
         )
     )
     put("AssetOrder", objectSchema("ids" to stringSchema()))

@@ -22,6 +22,14 @@ export interface Asset {
   metadata: Record<string, unknown>
   refresh_interval_s: number
   custom_headers: Record<string, string>
+  /** Touch: the page accepts input; see docs "Touchscreens and Interactive Pages". */
+  interactive: boolean
+  /** Seconds without a touch before an interactive page starts over (5 to 3600). */
+  idle_timeout_s: number
+  /** Extra sites an interactive page may open, besides its own. */
+  allowed_sites: string[]
+  /** Touch to start: a touch on any other asset jumps here. One asset at most. */
+  touch_home: boolean
 }
 
 /** Fields both create (POST) and update (PUT) take. */
@@ -38,6 +46,10 @@ export interface AssetUpdate {
   play_time_to?: string | null
   refresh_interval_s?: number
   custom_headers?: Record<string, string>
+  interactive?: boolean
+  idle_timeout_s?: number
+  allowed_sites?: string[]
+  touch_home?: boolean
 }
 
 export interface AssetCreate extends AssetUpdate {

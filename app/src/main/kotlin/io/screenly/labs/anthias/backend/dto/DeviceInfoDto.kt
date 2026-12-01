@@ -41,6 +41,12 @@ data class DeviceInfoResponse(
     @SerialName("physical_height") val physicalHeight: Int,
     @SerialName("density_dpi") val densityDpi: Int,
 
+    // Touch input
+    /** A touchscreen in direct mode: taps reach interactive pages. */
+    val touchscreen: Boolean,
+    /** Touch panels Android runs as a touchpad: taps only move a hidden cursor (see README.md). */
+    @SerialName("touch_panels_in_pointer_mode") val touchPanelsInPointerMode: List<String>,
+
     // App Status
     @SerialName("is_foreground") val isForeground: Boolean,
     @SerialName("is_main_activity_on_top") val isMainActivityOnTop: Boolean,

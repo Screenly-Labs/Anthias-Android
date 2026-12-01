@@ -145,6 +145,14 @@ export function AssetRow({ asset }: { asset: Asset }) {
               Now playing
             </span>
           )}
+          {asset.interactive && (
+            <span
+              className="inline-flex items-center gap-[0.35em] px-[0.55rem] py-[0.15rem] rounded-full text-[0.72rem] font-semibold bg-[rgba(102,51,160,.12)] text-[#4a2275] border border-[rgba(102,51,160,.35)] ml-2"
+              title={`Accepts touch; starts over after ${asset.idle_timeout_s} s without a touch`}
+            >
+              {asset.touch_home ? 'Touch home' : 'Interactive'}
+            </span>
+          )}
           {asset.asset_id === preloadingId && (
             <span className="inline-flex items-center gap-[0.35em] px-[0.55rem] py-[0.15rem] rounded-full text-[0.72rem] font-semibold bg-[rgba(234,179,8,.15)] text-[#713f12] border border-[rgba(234,179,8,.4)] ml-2">
               Preloading
