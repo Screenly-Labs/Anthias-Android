@@ -5,14 +5,10 @@
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 package io.screenly.labs.anthias.receiver
 
-import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
 import android.util.Log
-import io.screenly.labs.anthias.KioskMode
-import io.screenly.labs.anthias.MainActivity
 import io.screenly.labs.anthias.service.StayOnTopServiceStarter
 
 class BootReceiver : BroadcastReceiver() {
@@ -26,37 +22,8 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_USER_PRESENT,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 logOutcome(StayOnTopServiceStarter.ensureRunning(context))
-                bringUpPlayer(context)
+                PlayerLauncher.bringUp(context, TAG)
             }
-        }
-    }
-
-    private fun bringUpPlayer(context: Context) {
-        val isDeviceOwner = KioskMode.isDeviceOwner(context)
-        when (BootAction.decide(isDeviceOwner, KioskMode.isHomeApp(context), Settings.canDrawOverlays(context))) {
-            BootAction.StartPlayer -> startPlayer(context, isDeviceOwner)
-            BootAction.None -> Log.w(
-                TAG,
-                "Player NOT started: 'Display over other apps' is not granted, and Anthias is neither the " +
-                    "home app nor device owner, so nothing brings the player to the front",
-            )
-        }
-    }
-
-    private fun startPlayer(context: Context, isDeviceOwner: Boolean) {
-        // A singleTask activity: this brings the running player to the front rather than adding one.
-        // As device owner it enters lock-task mode again in onResume.
-        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(intent)
-            Log.i(
-                TAG,
-                if (isDeviceOwner) "Device owner: started the player in lock-task mode" else "Started the player",
-            )
-        } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "Could not start the player", e)
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Could not start the player", e)
         }
     }
 
