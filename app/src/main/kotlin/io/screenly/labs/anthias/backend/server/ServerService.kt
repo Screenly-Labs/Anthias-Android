@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -14,7 +15,9 @@ import io.screenly.labs.anthias.AnthiasApplication
 import io.screenly.labs.anthias.MainActivity
 import io.screenly.labs.anthias.backend.services.OrphanFileCleanupService
 import io.screenly.labs.anthias.backend.services.TelemetryService
+import io.screenly.labs.anthias.receiver.PlayerLauncher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class ServerService : LifecycleService() {
@@ -32,6 +35,7 @@ class ServerService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
 
         if (server == null) {
+            recoverPlayer()
             val app = application as AnthiasApplication
             val filesDir = getExternalFilesDir("assets")?.absolutePath
                 ?: (filesDir.absolutePath + "/assets")
@@ -70,6 +74,22 @@ class ServerService : LifecycleService() {
         }
 
         return START_STICKY
+    }
+
+    /**
+     * When Android restarts the process for this service after a crash or a kill, the player doesn't
+     * come back with it, and on Google TV its launcher stays on screen. Once the process has had a
+     * moment to show the player itself (a normal launch starts this service from the player), bring
+     * it up if it isn't in front.
+     */
+    private fun recoverPlayer() {
+        lifecycleScope.launch {
+            delay(PLAYER_SETTLE_MS)
+            if (!AnthiasApplication.isMainActivityOnTop) {
+                Log.i(TAG, "Process started without the player in front")
+                PlayerLauncher.recover(this@ServerService, TAG)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -112,6 +132,8 @@ class ServerService : LifecycleService() {
     companion object {
         private const val CHANNEL_ID = "anthias_server"
         private const val NOTIFICATION_ID = 1
+        private const val TAG = "ServerService"
+        private const val PLAYER_SETTLE_MS = 5_000L
 
         private fun isPortAvailable(port: Int): Boolean = try {
             java.net.ServerSocket(port).use { true }
