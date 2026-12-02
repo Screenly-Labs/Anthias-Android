@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import io.ktor.server.engine.EmbeddedServer
 import io.screenly.labs.anthias.AnthiasApplication
 import io.screenly.labs.anthias.MainActivity
+import io.screenly.labs.anthias.R
 import io.screenly.labs.anthias.backend.services.OrphanFileCleanupService
 import io.screenly.labs.anthias.backend.services.TelemetryService
 import io.screenly.labs.anthias.receiver.PlayerLauncher
@@ -123,7 +124,7 @@ class ServerService : LifecycleService() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Anthias running")
             .setContentText("Listening on port $SERVER_PORT")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_anthias)
             .setContentIntent(openApp)
             .setOngoing(true)
             .build()

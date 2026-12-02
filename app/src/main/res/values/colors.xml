@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Anthias's palette (palette.css): plum-800, and the deep canvas behind its splash page -->
+    <color name="anthias_icon_background">#270035</color>
+    <color name="anthias_canvas_deep">#0F0019</color>
+</resources>
