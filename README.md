@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/anthias-logo-dark-mode.svg">
+    <img src="docs/images/anthias-logo.svg" alt="Anthias" width="360">
+  </picture>
+</p>
+
 # Anthias Android
 
 A self-contained Android digital signage player. The app runs a full HTTP server on-device (port 8000) that serves a built-in React management UI and a REST API. Content is played fullscreen using the [Gapless](https://github.com/Screenly-Labs/gapless) library with seamless, black-frame-free transitions between video, image, and web assets.

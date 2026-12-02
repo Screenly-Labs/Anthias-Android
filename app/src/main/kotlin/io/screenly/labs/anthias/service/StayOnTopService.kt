@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.util.Log
 import io.screenly.labs.anthias.AnthiasApplication
 import io.screenly.labs.anthias.MainActivity
+import io.screenly.labs.anthias.R
 import io.screenly.labs.anthias.backend.database.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,10 @@ class StayOnTopService : Service() {
                 if (Settings.canDrawOverlays(this@StayOnTopService)) {
                     bringAppToFront()
                 } else {
-                    Log.w("StayOnTopService", "Cannot bring app to front: 'Display over other apps' permission not granted")
+                    Log.w(
+                        "StayOnTopService",
+                        "Cannot bring app to front: 'Display over other apps' permission not granted"
+                    )
                 }
             }
             handler.postDelayed(this, checkInterval)
@@ -98,8 +102,8 @@ class StayOnTopService : Service() {
             val intent = Intent(this, MainActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
                 )
             }
             startActivity(intent)
@@ -125,7 +129,7 @@ class StayOnTopService : Service() {
         val notification: Notification = Notification.Builder(this, channelId)
             .setContentTitle("Anthias")
             .setContentText("Stay-on-top service active")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_stat_anthias)
             .build()
         startForeground(1, notification)
     }

@@ -2,8 +2,6 @@ package io.screenly.labs.anthias.player
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,32 +13,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.screenly.labs.anthias.R
 
 @Composable
 fun PortInUseState(port: Int, countdown: Int) {
     val context = LocalContext.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        contentAlignment = Alignment.Center
-    ) {
+    AnthiasCanvas(contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.anthiaslogo),
-                contentDescription = null,
-                modifier = Modifier.size(100.dp),
-                alpha = 0.35f
-            )
+            AnthiasLogo(height = 48.dp, alpha = 0.6f)
 
             Spacer(modifier = Modifier.height(40.dp))
 

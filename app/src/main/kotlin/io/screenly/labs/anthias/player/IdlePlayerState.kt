@@ -1,13 +1,11 @@
 package io.screenly.labs.anthias.player
 
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -17,36 +15,12 @@ import androidx.compose.ui.unit.sp
 fun IdlePlayerState() {
     val serverAddress = remember { getLocalIp() }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "bg")
-
-    val shift by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "shift"
-    )
-
-    val offsetX = (kotlin.math.sin(shift * Math.PI * 2) * 60f).toFloat()
-    val offsetY = (kotlin.math.cos(shift * Math.PI * 2) * 40f).toFloat()
-
-    val bgBrush = Brush.radialGradient(
-        colors = listOf(
-            Color(0xFF050505),
-            Color(0xFF070707),
-            Color(0xFF000000)
-        ),
-        center = Offset(900f + offsetX, 600f + offsetY),
-        radius = 1800f
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bgBrush)
-    ) {
+    AnthiasCanvas {
+        AnthiasLogo(
+            height = 40.dp,
+            alpha = 0.5f,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp),
+        )
 
         Text(
             text = "Waiting for scheduled content",
