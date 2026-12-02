@@ -37,7 +37,7 @@ fun EmptyPlayerState() {
 
             Text(
                 text = "Both devices must be on the same network",
-                color = Color.White.copy(alpha = 0.22f),
+                color = Color.White.copy(alpha = 0.55f),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Light
             )
@@ -49,17 +49,19 @@ fun EmptyPlayerState() {
             ) {
                 Text(
                     text = "ADDRESS",
-                    color = Color.White.copy(alpha = 0.12f),
-                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.60f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = 2.2.sp
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = serverAddress,
-                    color = Color.White.copy(alpha = 0.40f),
-                    fontSize = 22.sp,
+                    color = Color.White.copy(alpha = 0.95f),
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = 1.1.sp
                 )
             }

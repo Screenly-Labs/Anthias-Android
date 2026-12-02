@@ -36,20 +36,22 @@ fun IdlePlayerState() {
                 .padding(36.dp),
             horizontalAlignment = Alignment.End
         ) {
+            // How people find the screen's web UI, so it has to read from across the room.
             Text(
                 text = "DEVICE ADDRESS",
-                color = Color.White.copy(alpha = 0.10f),
-                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.60f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
                 letterSpacing = 2.2.sp
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = serverAddress,
-                color = Color.White.copy(alpha = 0.22f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Light,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Medium,
                 letterSpacing = 1.1.sp
             )
         }
