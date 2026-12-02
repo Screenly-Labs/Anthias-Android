@@ -239,11 +239,17 @@ def main():
     # (IconXmlAndPng) rejects PNGs next to it.
 
     # Android TV banner: 320x180 px at xhdpi (Google's size), and the same 160x90dp above it.
+    # Launchers show it as a small tile (about 198x112 in Google TV's Apps row), where the logo's
+    # "BY SCREENLY" line (its last path) can't be read, so the banner leaves it out and lets the
+    # mark and "Anthias" fill most of the tile.
+    banner_logo = full_white[:-1]
+    x0, y0, x1, y1 = drawn_box(banner_logo, fw, fh)
     for density, scale in {'xhdpi': 1, 'xxhdpi': 1.5, 'xxxhdpi': 2}.items():
         w, h = round(320 * scale), round(180 * scale)
-        t = fit(fw, fh, w * 0.12, h * 0.25, w * 0.76, h * 0.5)
+        s_, tx, ty = fit(x1 - x0, y1 - y0, w * 0.08, h * 0.2, w * 0.84, h * 0.6)
+        t = (s_, tx - x0 * s_, ty - y0 * s_)
         banner_svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}"><rect width="{w}" '
-                      f'height="{h}" fill="{PLUM}"/>{svg_group(full_white, t)}</svg>')
+                      f'height="{h}" fill="{PLUM}"/>{svg_group(banner_logo, t)}</svg>')
         d = RES / f'drawable-{density}'
         d.mkdir(exist_ok=True)
         png(banner_svg, w, h).convert('RGB').save(d / 'banner.png', optimize=True)
@@ -262,6 +268,14 @@ def main():
     (docs / 'anthias-logo-dark-mode.svg').write_bytes(FULL_WHITE_SVG.read_bytes())
 
     previews(mark, fg_t, full_white, (fw, fh))
+
+
+def drawn_box(paths, vw, vh, scale=8):
+    """The extent of what [paths] actually draw, in viewport units (measured from a render)."""
+    img = png(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vw} {vh}">{svg_group(paths)}</svg>',
+              int(vw * scale), int(vh * scale))
+    l, t, r, b = img.getchannel('A').getbbox()
+    return l / scale, t / scale, r / scale, b / scale
 
 
 def rounded_mask(px, r):
@@ -326,7 +340,9 @@ def previews(mark, fg_t, full_white, full_size):
         draw.text((20 + i * 330, 320), label, fill='#333333')
     sheet.save(PREVIEW / 'launcher-icon.png')
     # TV banner as shipped.
-    Image.open(RES / 'drawable-xxxhdpi/banner.png').save(PREVIEW / 'tv-banner.png')
+    banner = Image.open(RES / 'drawable-xxxhdpi/banner.png')
+    banner.save(PREVIEW / 'tv-banner.png')
+    banner.resize((198, 112), Image.LANCZOS).save(PREVIEW / 'tv-banner-tile-size.png')
     # Splash (Android 12+): the foreground at 240dp-equivalent on the splash background.
     splash = Image.new('RGB', (960, 540), CANVAS_DEEP)
     icon = png(vd_to_svg(d / 'ic_launcher_foreground.xml'), 288, 288)
