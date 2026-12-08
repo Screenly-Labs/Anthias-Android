@@ -8,7 +8,7 @@ import io.sentry.SentryOptions
 import io.sentry.android.core.SentryAndroid
 
 private const val DSN =
-    "https://7f410cc13c76480da422840d720952d3@o4512299107287040.ingest.us.sentry.io/4512515847880704"
+    "https://4b35c97084d359e4419f1ef5fea5e91f@sentry.srly.io/3"
 
 /**
  * Crash and error reporting to Sentry. It runs only while the user hasn't

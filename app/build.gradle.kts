@@ -94,7 +94,8 @@ ksp {
 val sentryAuthToken: String? = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
 
 sentry {
-    org = "screenly-labs"
+    url = "https://sentry.srly.io/"
+    org = "srly"
     projectName = "anthias-android"
     authToken = sentryAuthToken
 
