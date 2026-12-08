@@ -164,11 +164,11 @@ See [VERSIONING.md](VERSIONING.md#releasing) for details.
 
 ### Crash reporting
 
-The app reports crashes, ANRs and errors to [Sentry](https://sentry.io) (org `screenly-labs`, project `anthias-android`).
+The app reports crashes, ANRs and errors to our self-hosted [Sentry](https://sentry.srly.io) (org `srly`, project `anthias-android`).
 
 - **What is sent:** the stack trace and exception type, the app version and build type, the Android version and device model, and breadcrumbs of app lifecycle and connectivity changes. URLs, file paths, host names and IP addresses are removed from messages and breadcrumbs before an event leaves the device. No asset content, player name, request data or user details are sent. Each install has a random Sentry id, used to count affected devices.
 - **Opting out:** turning off **Settings → Privacy → Send usage statistics and crash reports** (or `PATCH /api/v2/device_settings` with `{"analytics_opt_out": true}`) stops crash reporting and the daily usage ping straight away, and on every later start.
-- **Readable release stack traces:** the [Sentry Gradle plugin](https://github.com/getsentry/sentry-android-gradle-plugin) uploads the R8 mapping and source context when `SENTRY_AUTH_TOKEN` is set. The release workflow reads it from the `SENTRY_AUTH_TOKEN` repository secret: an organization auth token from Sentry → Settings → Auth Tokens. Builds without the token, such as local builds and pull request CI, skip the upload, and a local `./gradlew assembleRelease` works without it.
+- **Readable release stack traces:** the [Sentry Gradle plugin](https://github.com/getsentry/sentry-android-gradle-plugin) uploads the R8 mapping and source context when `SENTRY_AUTH_TOKEN` is set. The release workflow reads it from the `SENTRY_AUTH_TOKEN` repository secret: an organization auth token from sentry.srly.io → Settings → Auth Tokens. Builds without the token, such as local builds and pull request CI, skip the upload, and a local `./gradlew assembleRelease` works without it.
 
 ---
 
