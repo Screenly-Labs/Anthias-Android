@@ -126,6 +126,7 @@ val installFrontend = tasks.register<Exec>("installFrontend") {
     commandLine(bunPath, "install")
 
     inputs.file(rootProject.file("frontend/package.json"))
+    inputs.file(rootProject.file("frontend/bun.lock"))
     outputs.dir(rootProject.file("frontend/node_modules"))
 }
 
@@ -134,13 +135,18 @@ val buildFrontend = tasks.register<Exec>("buildFrontend") {
     workingDir = rootProject.file("frontend")
     commandLine(bunPath, "run", "build")
 
-    inputs.dir(rootProject.file("frontend/src"))
-    inputs.file(rootProject.file("frontend/vite.config.ts"))
-    inputs.file(rootProject.file("frontend/package.json"))
+    // Everything the bundle can depend on: index.html, public/, the configs and the lockfile as
+    // well as src/. Listing only some of them let an incremental build ship a stale web UI.
+    inputs.files(
+        fileTree(rootProject.file("frontend")) {
+            exclude("node_modules/**", "dist/**")
+        }
+    ).withPropertyName("frontendSources").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(rootProject.file("frontend/dist"))
 }
 
-val copyFrontendAssets = tasks.register<Copy>("copyFrontendAssets") {
+// Sync, not Copy: bundles from earlier builds (hashed file names) are removed rather than shipped.
+val copyFrontendAssets = tasks.register<Sync>("copyFrontendAssets") {
     dependsOn(buildFrontend)
     from(rootProject.file("frontend/dist"))
     into(project.file("src/main/assets/www"))
