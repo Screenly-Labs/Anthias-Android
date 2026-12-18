@@ -66,7 +66,35 @@ export interface PlaybackError {
   timestamp: string
 }
 
-export interface DeviceSettings {
+export type MixedContentMode = 'never_allow' | 'compatibility' | 'always_allow'
+
+/** gapless's settings, as the device settings API names them. Defaults are gapless's own. */
+export interface PlayerSettings {
+  video_surface_view: boolean
+  video_surface_control_layers: boolean
+  video_reuse_decoder: boolean
+  video_play_beyond_decoder_capabilities: boolean
+  video_decoder_fallback: boolean
+  video_stall_timeout_ms: number
+  video_target_buffer_bytes: number
+  video_min_buffer_ms: number
+  video_max_buffer_ms: number
+  video_buffer_for_playback_ms: number
+  video_buffer_for_playback_after_rebuffer_ms: number
+  /** null: no limit */
+  max_video_decoders: number | null
+  /** null: no limit */
+  max_large_video_decoders: number | null
+  /** empty: the WebView's own */
+  web_user_agent: string
+  web_allow_third_party_cookies: boolean
+  web_mixed_content_mode: MixedContentMode
+  web_kill_hung_renderer: boolean
+  web_chrome_debugging: boolean
+  ready_timeout_ms: number
+}
+
+export interface DeviceSettings extends PlayerSettings {
   auth_backend: string
   username: string
   player_name: string
@@ -78,7 +106,7 @@ export interface DeviceSettings {
   analytics_opt_out: boolean
 }
 
-export interface DeviceSettingsPatch {
+export interface DeviceSettingsPatch extends Partial<PlayerSettings> {
   player_name?: string
   default_duration?: number
   default_streaming_duration?: number

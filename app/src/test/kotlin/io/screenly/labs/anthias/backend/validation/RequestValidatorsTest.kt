@@ -90,4 +90,16 @@ class RequestValidatorsTest {
         assertFalse(RequestValidators.isFileInside(nested.path, dir.path))
         assertFalse(RequestValidators.isFileInside(link.path, dir.path))
     }
+
+    @Test
+    fun `a header value must be printable ASCII, as gapless requires`() {
+        assertTrue(RequestValidators.isValidHeaderValue("Bearer abc.DEF-123"))
+        assertTrue(RequestValidators.isValidHeaderValue("a\tb ~"))
+        assertTrue(RequestValidators.isValidHeaderValue(""))
+
+        assertFalse(RequestValidators.isValidHeaderValue("a\r\nX-Injected: 1"))
+        assertFalse(RequestValidators.isValidHeaderValue("a\u0000"))
+        assertFalse(RequestValidators.isValidHeaderValue("caf\u00e9"))
+        assertFalse(RequestValidators.isValidHeaderValue("\u007f"))
+    }
 }

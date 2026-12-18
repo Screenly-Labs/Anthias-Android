@@ -8,10 +8,11 @@ import io.screenly.labs.anthias.BuildConfig
 import io.screenly.labs.anthias.backend.database.migrations.Migration1To2
 import io.screenly.labs.anthias.backend.database.migrations.Migration2To3
 import io.screenly.labs.anthias.backend.database.migrations.Migration3To4
+import io.screenly.labs.anthias.backend.database.migrations.Migration4To5
 
 @Database(
     entities = [AssetEntity::class, DeviceSettingsEntity::class, PlaybackErrorEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,7 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "anthias.db",
-                ).addMigrations(Migration1To2, Migration2To3, Migration3To4).apply {
+                ).addMigrations(Migration1To2, Migration2To3, Migration3To4, Migration4To5).apply {
                     if (BuildConfig.DEBUG) fallbackToDestructiveMigration(dropAllTables = true)
                 }.build().also { instance = it }
             }

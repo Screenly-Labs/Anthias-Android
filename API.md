@@ -25,7 +25,7 @@ Bodies are JSON. Errors use Anthias's shapes:
 | `youtube_asset` | Refused. A remote video URL is played directly rather than downloaded. |
 | Asset reachability check | `skip_asset_check` is stored, but URLs aren't checked on create; `is_reachable` is always `true`. |
 | `custom_headers` | Sent with the request for a web page (and each refresh), as Anthias does; not with its scripts and images. |
-| Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval` is Android's own. |
+| Device settings | Only `player_name`, `default_duration`, `default_streaming_duration`, `shuffle_playlist` and `screen_rotation` have an effect. The rest report fixed values and are ignored on PATCH. `stay_on_top_interval`, `analytics_opt_out` and the player settings are Android's own. |
 | `GET /info` | `under_voltage` and `storage` report `supported: false`; `loadavg` is `null` where Android hides it. The Android details are under `android`. |
 | Authentication | Optional, as on Anthias: with sign-in on, port 8000 needs a session cookie (`/api/v2/auth/login`) or HTTP Basic. Port 8443 (management) needs the controller's token, and its client certificate once approved. API tokens aren't available. |
 | Not available | `backup`, `recover`, `shutdown`, `integrations/*`, `network/*`, `system/logs`, `viewer/*`, `assets/{id}/recheck`. |
@@ -165,7 +165,7 @@ Assets that failed to play and were disabled.
 
 ### `GET /device_settings`
 
-Anthias's settings object, plus Android's own `stay_on_top_interval` and `analytics_opt_out` (`true` stops the daily usage-statistics ping and crash reporting):
+Anthias's settings object, plus Android's own `stay_on_top_interval`, `analytics_opt_out` (`true` stops the daily usage-statistics ping and crash reporting) and the player settings below:
 
 ```json
 {
@@ -191,13 +191,34 @@ Anthias's settings object, plus Android's own `stay_on_top_interval` and `analyt
   "display_power_off_time": "22:00",
   "display_power_days": "0,1,2,3,4,5,6",
   "stay_on_top_interval": 10,
-  "analytics_opt_out": false
+  "analytics_opt_out": false,
+  "video_surface_view": false,
+  "video_surface_control_layers": false,
+  "video_reuse_decoder": false,
+  "video_play_beyond_decoder_capabilities": false,
+  "video_decoder_fallback": false,
+  "video_stall_timeout_ms": 15000,
+  "video_target_buffer_bytes": 33554432,
+  "video_min_buffer_ms": 1000,
+  "video_max_buffer_ms": 3000,
+  "video_buffer_for_playback_ms": 500,
+  "video_buffer_for_playback_after_rebuffer_ms": 1000,
+  "max_video_decoders": null,
+  "max_large_video_decoders": 1,
+  "web_user_agent": "",
+  "web_allow_third_party_cookies": false,
+  "web_mixed_content_mode": "never_allow",
+  "web_kill_hung_renderer": true,
+  "web_chrome_debugging": false,
+  "ready_timeout_ms": 10000
 }
 ```
 
+The player settings are [gapless](https://github.com/Screenly-Labs/gapless)'s, which the right value of depends on the device; the defaults are gapless's own. `video_*` are `GaplessVideoConfig`'s, `max_video_decoders` and `max_large_video_decoders` `GaplessDecoders`'s (`null` is no limit), `web_*` `GaplessWebConfig`'s (an empty `web_user_agent` keeps the WebView's own; `web_mixed_content_mode` is `never_allow`, `compatibility` or `always_allow`), and `ready_timeout_ms` `GaplessController`'s. The decoder limits, `video_stall_timeout_ms`, `video_reuse_decoder` and `video_play_beyond_decoder_capabilities` apply from the next clip; any other change restarts what is on screen.
+
 ### `PATCH /device_settings`
 
-Any of the fields above. `screen_rotation` is 0, 90, 180 or 270; `stay_on_top_interval` 1 to 3600 seconds. **Response** `200 {"message": "Settings were successfully saved."}`.
+Any of the fields above. `screen_rotation` is 0, 90, 180 or 270; `stay_on_top_interval` 1 to 3600 seconds. Player settings are refused (`400`, naming the field) where gapless would refuse them: `video_stall_timeout_ms` 0 or 1000 to 600000; `video_target_buffer_bytes` 0 or 1 MB to 512 MB; buffer durations 0 to 600000, with `video_min_buffer_ms` at least both `video_buffer_for_playback*_ms` and `video_max_buffer_ms` at least `video_min_buffer_ms`; decoder limits 1 to 16 or `null`; `web_user_agent` printable ASCII, at most 512 characters; `ready_timeout_ms` 1 to 600000. **Response** `200 {"message": "Settings were successfully saved."}`.
 
 ### `GET /info`
 

@@ -45,7 +45,10 @@ import io.screenly.labs.anthias.backend.routes.management.managementLeaveSpec
 import io.screenly.labs.anthias.backend.routes.management.managementStatusSpec
 import io.screenly.labs.anthias.backend.routes.management.pairingCertificateSpec
 import io.screenly.labs.anthias.backend.routes.management.pairingSpec
+import io.screenly.labs.anthias.player.PlayerSettings
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -60,6 +63,12 @@ private val allSpecs = listOf(
     authStatusSpec, authLoginSpec, authLogoutSpec,
     managementStatusSpec, managementJoinSpec, managementLeaveSpec, pairingCertificateSpec, pairingSpec,
 )
+
+/** An integer, or null (OpenAPI 3.0). */
+private fun nullableIntSchema(): JsonElement = buildJsonObject {
+    put("type", "integer")
+    put("nullable", true)
+}
 
 private fun objectSchema(vararg properties: Pair<String, JsonElement>): JsonElement = objectSchema(properties.asList())
 
@@ -231,6 +240,29 @@ private val componentSchemas: Map<String, JsonElement> = buildMap {
             "display_power_days" to stringSchema(),
             "stay_on_top_interval" to intSchema(),
             "analytics_opt_out" to boolSchema(),
+            // gapless's player settings (PlayerSettings)
+            "video_surface_view" to boolSchema(),
+            "video_surface_control_layers" to boolSchema(),
+            "video_reuse_decoder" to boolSchema(),
+            "video_play_beyond_decoder_capabilities" to boolSchema(),
+            "video_decoder_fallback" to boolSchema(),
+            "video_stall_timeout_ms" to intSchema(),
+            "video_target_buffer_bytes" to intSchema(),
+            "video_min_buffer_ms" to intSchema(),
+            "video_max_buffer_ms" to intSchema(),
+            "video_buffer_for_playback_ms" to intSchema(),
+            "video_buffer_for_playback_after_rebuffer_ms" to intSchema(),
+            "max_video_decoders" to nullableIntSchema(),
+            "max_large_video_decoders" to nullableIntSchema(),
+            "web_user_agent" to stringSchema(),
+            "web_allow_third_party_cookies" to boolSchema(),
+            "web_mixed_content_mode" to buildJsonObject {
+                put("type", "string")
+                put("enum", JsonArray(PlayerSettings.MIXED_CONTENT_MODES.keys.map(::JsonPrimitive)))
+            },
+            "web_kill_hung_renderer" to boolSchema(),
+            "web_chrome_debugging" to boolSchema(),
+            "ready_timeout_ms" to intSchema(),
         )
     )
     put("Message", objectSchema("message" to stringSchema()))

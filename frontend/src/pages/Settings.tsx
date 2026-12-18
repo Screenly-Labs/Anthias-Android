@@ -7,6 +7,8 @@ import { useToastStore } from '../store/toastStore'
 import type { DeviceSettings, DeviceSettingsPatch } from '../types'
 import { ManagementSection } from '../components/ManagementSection'
 import { AuthSection } from '../components/AuthSection'
+import { PlayerSettingsSection } from '../components/PlayerSettingsSection'
+import { fromPlayerForm, samePlayerForm, toPlayerForm, type PlayerForm } from '../playerSettings'
 
 export default function Settings() {
   usePageTitle('Settings')
@@ -22,6 +24,7 @@ export default function Settings() {
   const [screenRotation, setScreenRotation] = useState('0')
   const [stayOnTopInterval, setStayOnTopInterval] = useState('10')
   const [analyticsOptOut, setAnalyticsOptOut] = useState(false)
+  const [playerForm, setPlayerForm] = useState<PlayerForm | null>(null)
 
   const isDirty = settings !== null && (
     playerName !== settings.player_name ||
@@ -30,7 +33,8 @@ export default function Settings() {
     shufflePlaylist !== settings.shuffle_playlist ||
     screenRotation !== String(settings.screen_rotation) ||
     stayOnTopInterval !== String(settings.stay_on_top_interval) ||
-    analyticsOptOut !== settings.analytics_opt_out
+    analyticsOptOut !== settings.analytics_opt_out ||
+    (playerForm !== null && !samePlayerForm(playerForm, toPlayerForm(settings)))
   )
 
   const blocker = useBlocker(isDirty && !saving)
@@ -53,6 +57,7 @@ export default function Settings() {
         setScreenRotation(String(s.screen_rotation))
         setStayOnTopInterval(String(s.stay_on_top_interval))
         setAnalyticsOptOut(s.analytics_opt_out)
+        setPlayerForm(toPlayerForm(s))
       })
       .catch(() => useToastStore.getState().push('Failed to load settings', 'error'))
       .finally(() => setLoading(false))
@@ -61,8 +66,15 @@ export default function Settings() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
 
+    const player = playerForm ? fromPlayerForm(playerForm) : null
+    if (player && 'error' in player) {
+      push(player.error, 'error')
+      return
+    }
+
     setSaving(true)
     const patch: DeviceSettingsPatch = {
+      ...player?.settings,
       player_name: playerName,
       default_duration: parseInt(defaultDuration) || 10,
       default_streaming_duration: parseInt(defaultStreamingDuration) || 300,
@@ -74,7 +86,9 @@ export default function Settings() {
 
     try {
       await api.device.patchSettings(patch)
-      setSettings(await api.device.getSettings())
+      const saved = await api.device.getSettings()
+      setSettings(saved)
+      setPlayerForm(toPlayerForm(saved))
       push('Settings saved', 'success')
     } catch (err) {
       push(err instanceof Error ? err.message : 'Save failed', 'error')
@@ -196,6 +210,8 @@ export default function Settings() {
           </p>
         </div>
       </div>
+
+      {playerForm && <PlayerSettingsSection form={playerForm} onChange={setPlayerForm} />}
 
       <div className="settings-section">
         <h2 className="settings-section__title">Privacy</h2>

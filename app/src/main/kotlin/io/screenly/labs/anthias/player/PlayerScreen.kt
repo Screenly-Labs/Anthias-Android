@@ -12,14 +12,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github._514sid.gapless.GaplessPlayer
-import io.github._514sid.gapless.GaplessWebConfig
 import io.screenly.labs.anthias.BuildConfig
+import io.screenly.labs.gapless.GaplessPlayer
+import io.screenly.labs.gapless.GaplessWebConfig
 import kotlinx.coroutines.delay
 
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val controller by viewModel.controller.collectAsStateWithLifecycle()
+    val settings by viewModel.playerSettings.collectAsStateWithLifecycle()
 
     var warmedUp by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -27,24 +29,32 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
         warmedUp = true
     }
 
-    // Made once: the player is rebuilt whenever its config changes.
-    val webConfig = remember {
+    // Made again only when a web setting changes: gapless rebuilds the player whenever its config
+    // changes, and a new configureWebView function is never equal to the last.
+    val web = settings.web()
+    val webConfig = remember(web) {
         GaplessWebConfig(
-            enableChromeDebugging = BuildConfig.DEBUG,
-            // gapless gives each WebView a black background, so a page that sets none of its own
-            // showed as black text on black. A browser, and Anthias's own viewer, show white.
-            configureWebView = { view ->
-                view.setBackgroundColor(android.graphics.Color.WHITE)
-                TouchGate.configure(view)
-            },
+            enableChromeDebugging = web.chromeDebugging || BuildConfig.DEBUG,
+            userAgent = web.userAgent,
+            allowThirdPartyCookies = web.allowThirdPartyCookies,
+            mixedContentMode = web.mixedContentMode,
+            killHungRenderer = web.killHungRenderer,
+            // gapless shows a page that sets no background of its own on white, as a browser does.
+            configureWebView = TouchGate::configure,
         )
     }
+    // Equal configs don't rebuild; the settings that apply live (stall timeout, reuse decoder,
+    // beyond decoder capabilities) don't either. The decoder limits are set on viewModel.decoders.
+    val videoConfig = remember(settings) { settings.videoConfig() }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // One player, for whichever controller is current: a new controller replaces it.
         GaplessPlayer(
-            controller = viewModel.controller,
+            controller = controller,
             modifier = Modifier.fillMaxSize(),
+            videoConfig = videoConfig,
             webConfig = webConfig,
+            decoders = viewModel.decoders,
         )
         when {
             !warmedUp || state == PlaybackScheduler.State.Initializing -> InitializingPlayerState()
