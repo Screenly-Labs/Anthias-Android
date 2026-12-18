@@ -1,6 +1,5 @@
 package io.screenly.labs.anthias.player
 
-import io.github._514sid.gapless.GaplessController
 import io.screenly.labs.anthias.backend.database.AssetEntity
 import io.screenly.labs.anthias.backend.models.FOREVER_US
 import kotlinx.coroutines.test.TestScope
@@ -14,11 +13,10 @@ import org.junit.Test
 
 /**
  * Touch in the scheduler: an interactive page holding the rotation while in use, its idle reset,
- * its refresh, and touch to start. Runs against a real gapless controller with no player attached
- * (each cut shows once the ready timeout runs out), in virtual time, with a fake input gate.
+ * its refresh, and touch to start. Runs against a stand-in for gapless ([FakeCuts]: each cut shows
+ * once the ready timeout runs out), in virtual time, with a fake input gate.
  */
 class TouchSchedulerTest {
-    private val preloadMs = 2_000L
     private val readyTimeoutMs = 100L
 
     /** Long enough for a cut to show. */
@@ -26,12 +24,12 @@ class TouchSchedulerTest {
 
     private class Recorder : PlaybackScheduler.Listener {
         val started = mutableListOf<String>()
-        val preloading = mutableListOf<String>()
+        val staged = mutableListOf<String>()
         val sessions = mutableListOf<Double>()
         var wakes = 0
         var ignored = 0
         override fun onStarted(assetId: String) { started += assetId }
-        override fun onPreloading(assetId: String) { preloading += assetId }
+        override fun onStaged(assetId: String) { staged += assetId }
         override fun onIdle() = Unit
         override fun onFailed(assetId: String, message: String) = Unit
         override fun onTouchSession(seconds: Double) { sessions += seconds }
@@ -86,9 +84,10 @@ class TouchSchedulerTest {
     private inner class Harness(scope: TestScope) {
         val recorder = Recorder()
         val touch = FakeTouch { scope.currentTime }
+        val cuts = FakeCuts(scope.backgroundScope, readyTimeoutMs)
         val scheduler = PlaybackScheduler(
             scope.backgroundScope,
-            GaplessController(scope.backgroundScope, preloadMs, readyTimeoutMs),
+            cuts,
             recorder,
             touch = touch,
             clock = { scope.currentTime },
@@ -102,7 +101,7 @@ class TouchSchedulerTest {
         Harness(this).also {
             runCurrent()
             it.update(*assets)
-            advanceTimeBy(preloadMs + readyTimeoutMs + 1)
+            advanceTimeBy(readyTimeoutMs + 1)
             runCurrent()
             assertEquals(listOf(assets.first().assetId), it.recorder.started)
         }
@@ -160,8 +159,8 @@ class TouchSchedulerTest {
         h.touch.tap()
         advance(5_000 + 1_000 + cut)
         assertEquals(1, h.touch.resets)
-        // Loaded afresh (a second preload of a), but not reported as a new start.
-        assertEquals(2, h.recorder.preloading.count { it == "a" })
+        // Loaded afresh (a second cut to a), but not reported as a new start.
+        assertEquals(2, h.cuts.played.count { it == "a" })
         assertEquals(listOf("a"), h.recorder.started)
         assertEquals("a", h.touch.open?.assetId)
 
@@ -190,18 +189,18 @@ class TouchSchedulerTest {
                 interactive("a", 0, duration = 120, idle = 30, extra = """, "refresh_interval_s": 10"""),
                 asset("b", 1)
             )
-        assertEquals(1, h.recorder.preloading.count { it == "a" })
+        assertEquals(1, h.cuts.played.count { it == "a" })
 
         // Untouched, it refreshes on its interval.
         advance(10_000 + cut)
-        assertEquals(2, h.recorder.preloading.count { it == "a" })
+        assertEquals(2, h.cuts.played.count { it == "a" })
 
         // In use for 25 s: no refresh under the visitor's finger.
         repeat(5) {
             h.touch.tap()
             advance(5_000)
         }
-        assertEquals(2, h.recorder.preloading.count { it == "a" })
+        assertEquals(2, h.cuts.played.count { it == "a" })
         assertEquals(0, h.touch.resets)
     }
 

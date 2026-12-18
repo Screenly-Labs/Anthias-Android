@@ -1,9 +1,6 @@
 package io.screenly.labs.anthias.player
 
 import android.util.Log
-import io.github._514sid.gapless.GaplessAsset
-import io.github._514sid.gapless.GaplessController
-import io.github._514sid.gapless.GaplessEvent
 import io.screenly.labs.anthias.backend.database.AssetEntity
 import io.screenly.labs.anthias.backend.models.MILLIS_PER_SECOND
 import io.screenly.labs.anthias.backend.models.customHeaders
@@ -16,6 +13,8 @@ import io.screenly.labs.anthias.backend.models.mediaHeight
 import io.screenly.labs.anthias.backend.models.mediaWidth
 import io.screenly.labs.anthias.backend.models.refreshIntervalS
 import io.screenly.labs.anthias.backend.models.streamMimeType
+import io.screenly.labs.gapless.GaplessAsset
+import io.screenly.labs.gapless.GaplessEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,7 +40,7 @@ import kotlinx.coroutines.launch
  */
 class PlaybackScheduler(
     private val scope: CoroutineScope,
-    val controller: GaplessController,
+    private val controller: Cuts,
     private val listener: Listener,
     private val playlist: Playlist = Playlist(),
     private val touch: TouchInput = TouchInput.None,
@@ -51,7 +50,9 @@ class PlaybackScheduler(
 
     interface Listener {
         fun onStarted(assetId: String)
-        fun onPreloading(assetId: String)
+
+        /** This asset was handed to gapless to load out of sight, as the next one. */
+        fun onStaged(assetId: String)
         fun onIdle()
 
         /** The player gave up on this asset; it should be disabled. */
@@ -102,7 +103,7 @@ class PlaybackScheduler(
     /** On screen now (from `Started`). */
     private var current: AssetEntity? = null
 
-    /** Handed to `start`/`play`, not on screen yet. */
+    /** Handed to `play`, not on screen yet. */
     private var awaiting: AssetEntity? = null
 
     /** Handed to `prepareNext`. */
@@ -205,9 +206,8 @@ class PlaybackScheduler(
         val spec = toGapless(asset) ?: return
         awaiting = asset
         try {
-            // start() always waits its preload time before the cut; play() cuts as soon as the asset is
-            // ready. So start() only for the very first asset, and play() from then on, also after idle.
-            if (_state.value == State.Initializing) controller.start(spec) else controller.play(spec)
+            // Cuts as soon as the asset can be shown, or after gapless's ready timeout.
+            controller.play(spec)
         } catch (e: IllegalArgumentException) {
             fail(asset, e.message ?: "Invalid asset")
         }
@@ -224,7 +224,7 @@ class PlaybackScheduler(
         // is refreshed, so the cut uses its current slot length.
         val alreadyStaged = staged?.let { it.assetId == next.assetId && toGapless(it) == spec } == true
         staged = next
-        if (!alreadyStaged) runCatching { controller.prepareNext(spec) }
+        if (!alreadyStaged) runCatching { controller.prepareNext(spec) }.onSuccess { listener.onStaged(next.assetId) }
     }
 
     /**
@@ -335,9 +335,10 @@ class PlaybackScheduler(
             is GaplessEvent.Started -> onStarted(event)
             // A video or stream played to its end before its slot did: no point holding the last frame.
             is GaplessEvent.Completed -> if (event.asset.id == current?.assetId) playNext(current?.assetId)
-            is GaplessEvent.Preloading -> listener.onPreloading(event.asset.id)
             is GaplessEvent.PlaybackError -> {
-                // The library already retried. This asset is done for.
+                // The library already retried, or the asset can't play here at all: a video beyond what
+                // the device's decoder declares, an image that didn't load within a minute. This asset
+                // is done for.
                 val asset = playlist.get(event.asset.id) ?: return
                 Log.w(TAG, "Playback error on ${asset.assetId}: ${event.message}")
                 fail(asset, event.message)
@@ -350,7 +351,16 @@ class PlaybackScheduler(
                 if (event.asset.id == awaiting?.assetId) skipAfter(event.asset.id)
             }
             is GaplessEvent.PreloadMissed -> Log.w(TAG, "Preload of ${event.asset.id} took ${event.elapsedMs}ms")
-            is GaplessEvent.Ended -> Unit
+            // A PlaybackError for the clip follows, which moves on.
+            is GaplessEvent.DecoderLimitReached ->
+                Log.w(TAG, "No video decoder for ${event.asset.id}: all ${event.maxVideoDecoders} in use")
+            is GaplessEvent.Recovered -> Log.i(
+                TAG,
+                "Recovered ${event.asset.id} from ${event.cause} (attempt ${event.attempt}, " +
+                    "other decoder open: ${event.otherDecoderOpen}): ${event.message}",
+            )
+            // Cuts follow the schedule, not readiness: an asset not ready by its time is cut to anyway.
+            is GaplessEvent.Ready, is GaplessEvent.Ended -> Unit
         }
     }
 

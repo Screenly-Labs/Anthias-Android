@@ -1,31 +1,33 @@
 package io.screenly.labs.anthias.player
 
-import io.github._514sid.gapless.GaplessController
 import io.screenly.labs.anthias.backend.database.AssetEntity
 import io.screenly.labs.anthias.backend.models.FOREVER_US
+import io.screenly.labs.gapless.GaplessAsset
+import io.screenly.labs.gapless.GaplessEvent
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.UUID
 
 /**
- * The scheduler against a real gapless controller with no player attached: every cut is reported
- * on screen once the controller's ready timeout runs out, so playback moves on in virtual time.
- * Each `prepareNext` shows up as a Preloading event, which the listener records.
+ * The scheduler against a stand-in for gapless ([FakeCuts]): every cut is reported on screen once
+ * the ready timeout runs out, so playback moves on in virtual time.
+ * Each `prepareNext` is reported to the listener as staged, which it records.
  */
 class PlaybackSchedulerTest {
-    private val preloadMs = 2_000L
     private val readyTimeoutMs = 100L
 
     private class Recorder : PlaybackScheduler.Listener {
         val started = mutableListOf<String>()
-        val preloading = mutableListOf<String>()
+        val staged = mutableListOf<String>()
         override fun onStarted(assetId: String) { started += assetId }
-        override fun onPreloading(assetId: String) { preloading += assetId }
+        override fun onStaged(assetId: String) { staged += assetId }
         override fun onIdle() = Unit
-        override fun onFailed(assetId: String, message: String) = Unit
+        val failed = mutableListOf<String>()
+        override fun onFailed(assetId: String, message: String) { failed += assetId }
     }
 
     private fun asset(id: String, order: Int, uri: String = "https://example.com/$id", duration: Long = 20) =
@@ -36,9 +38,10 @@ class PlaybackSchedulerTest {
 
     private inner class Harness(scope: TestScope) {
         val recorder = Recorder()
+        val cuts = FakeCuts(scope.backgroundScope, readyTimeoutMs)
         val scheduler = PlaybackScheduler(
             scope.backgroundScope,
-            GaplessController(scope.backgroundScope, preloadMs, readyTimeoutMs),
+            cuts,
             recorder,
         )
 
@@ -50,10 +53,10 @@ class PlaybackSchedulerTest {
         Harness(this).also {
             runCurrent()
             it.update(*assets)
-            advanceTimeBy(preloadMs + readyTimeoutMs + 1)
+            advanceTimeBy(readyTimeoutMs + 1)
             runCurrent()
             assertEquals(listOf("a"), it.recorder.started)
-            assertEquals(listOf("a", "b"), it.recorder.preloading)
+            assertEquals(listOf("b"), it.recorder.staged)
         }
 
     @Test
@@ -65,7 +68,7 @@ class PlaybackSchedulerTest {
         h.update(asset("a", 0), asset("b", 1, duration = 15), asset("c", 2, uri = "https://example.com/c2"))
         h.update(asset("a", 0), asset("b", 1, duration = 15), asset("c", 2, uri = "https://example.com/c2"))
         runCurrent()
-        assertEquals(listOf("a", "b"), h.recorder.preloading)
+        assertEquals(listOf("b"), h.recorder.staged)
 
         // a's slot runs out: the cut goes to b, and b plays its new slot length.
         advanceTimeBy(20_000 + readyTimeoutMs + 1)
@@ -82,12 +85,12 @@ class PlaybackSchedulerTest {
 
         h.update(asset("a", 0), asset("b", 1, uri = "https://example.com/b2"), asset("c", 2))
         runCurrent()
-        assertEquals(listOf("a", "b", "b"), h.recorder.preloading)
+        assertEquals(listOf("b", "b"), h.recorder.staged)
 
         // Staging the same version again is still a no-op.
         h.update(asset("a", 0), asset("b", 1, uri = "https://example.com/b2"), asset("c", 2))
         runCurrent()
-        assertEquals(listOf("a", "b", "b"), h.recorder.preloading)
+        assertEquals(listOf("b", "b"), h.recorder.staged)
     }
 
     @Test
@@ -96,10 +99,44 @@ class PlaybackSchedulerTest {
 
         h.update(asset("a", 0), asset("new", 1), asset("b", 2), asset("c", 3))
         runCurrent()
-        assertEquals(listOf("a", "b", "new"), h.recorder.preloading)
+        assertEquals(listOf("b", "new"), h.recorder.staged)
 
         advanceTimeBy(20_000 + readyTimeoutMs + 1)
         runCurrent()
         assertEquals(listOf("a", "new"), h.recorder.started)
+    }
+
+    @Test
+    fun `a playback error fails the asset on screen and moves on`() = runTest {
+        val h = playing(asset("a", 0), asset("b", 1), asset("c", 2))
+
+        // As gapless reports a 4K video on a 1080p decoder, or an image that never loaded.
+        h.cuts.events.emit(
+            GaplessEvent.PlaybackError(
+                GaplessAsset.Web("a", "https://example.com/a"),
+                UUID.randomUUID(),
+                "Unsupported"
+            ),
+        )
+        runCurrent()
+        assertEquals(listOf("a"), h.recorder.failed)
+
+        advanceTimeBy(1_000 + readyTimeoutMs + 1)
+        runCurrent()
+        assertEquals(listOf("a", "b"), h.recorder.started)
+    }
+
+    @Test
+    fun `an asset gapless refuses is failed instead of ending the app`() = runTest {
+        val h = playing(asset("a", 0), asset("b", 1, uri = "https://example.com/b"), asset("c", 2))
+        h.cuts.refuse = setOf("b")
+
+        advanceTimeBy(20_000 + 1)
+        runCurrent()
+        assertEquals(listOf("b"), h.recorder.failed)
+
+        advanceTimeBy(1_000 + readyTimeoutMs + 1)
+        runCurrent()
+        assertEquals(listOf("a", "c"), h.recorder.started)
     }
 }

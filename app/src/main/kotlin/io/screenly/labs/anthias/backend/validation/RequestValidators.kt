@@ -18,8 +18,11 @@ object RequestValidators {
     /** An HTTP header name token (RFC 9110). */
     fun isValidHeaderName(name: String): Boolean = headerNameRegex.matches(name)
 
-    /** No CR, LF or NUL, which would split or end the header. */
-    fun isValidHeaderValue(value: String): Boolean = '\r' !in value && '\n' !in value && '\u0000' !in value
+    /**
+     * Printable ASCII and tabs only: what HTTP allows, and what gapless checks when an asset is played
+     * (it throws on anything else, such as a line break or a non-ASCII character).
+     */
+    fun isValidHeaderValue(value: String): Boolean = value.all { it == '\t' || it in ' '..'~' }
 
     /** Anthias `validate_url`: http, https or rtsp, with a host. rtsps is allowed too on Android. */
     fun isValidUrl(uri: String): Boolean = try {

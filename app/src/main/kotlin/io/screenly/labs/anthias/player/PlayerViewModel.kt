@@ -3,11 +3,11 @@ package io.screenly.labs.anthias.player
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github._514sid.gapless.GaplessController
 import io.screenly.labs.anthias.backend.database.AppDatabase
 import io.screenly.labs.anthias.backend.services.TouchStats
 import io.screenly.labs.anthias.player.repository.PlaybackBroadcaster
 import io.screenly.labs.anthias.player.repository.PlayerRepository
+import io.screenly.labs.gapless.GaplessController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,13 +28,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val scheduler = PlaybackScheduler(
         viewModelScope,
-        controller,
+        ControllerCuts(controller),
         object : PlaybackScheduler.Listener {
             override fun onStarted(assetId: String) {
                 viewModelScope.launch { broadcaster.broadcastNowPlaying(assetId) }
             }
 
-            override fun onPreloading(assetId: String) {
+            override fun onStaged(assetId: String) {
                 viewModelScope.launch { broadcaster.broadcastPreloading(assetId) }
             }
 

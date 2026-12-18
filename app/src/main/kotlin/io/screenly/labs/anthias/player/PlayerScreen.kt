@@ -12,9 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github._514sid.gapless.GaplessPlayer
-import io.github._514sid.gapless.GaplessWebConfig
 import io.screenly.labs.anthias.BuildConfig
+import io.screenly.labs.gapless.GaplessPlayer
+import io.screenly.labs.gapless.GaplessWebConfig
 import kotlinx.coroutines.delay
 
 @Composable
@@ -31,12 +31,8 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
     val webConfig = remember {
         GaplessWebConfig(
             enableChromeDebugging = BuildConfig.DEBUG,
-            // gapless gives each WebView a black background, so a page that sets none of its own
-            // showed as black text on black. A browser, and Anthias's own viewer, show white.
-            configureWebView = { view ->
-                view.setBackgroundColor(android.graphics.Color.WHITE)
-                TouchGate.configure(view)
-            },
+            // gapless shows a page that sets no background of its own on white, as a browser does.
+            configureWebView = TouchGate::configure,
         )
     }
 

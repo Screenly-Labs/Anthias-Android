@@ -347,7 +347,8 @@ class AssetService(
         val invalid = ApiError.field(
             "custom_headers",
             "Invalid custom headers. Each entry needs a valid header-name token (letters, digits, and " +
-                "!#\$%&'*+-.^_`|~) and a value with no CR/LF, and at most $MAX_ASSET_HEADERS headers are allowed.",
+                "!#\$%&'*+-.^_`|~) and a value of printable ASCII characters, and at most " +
+                "$MAX_ASSET_HEADERS headers are allowed.",
         )
         val valid = headers.size <= MAX_ASSET_HEADERS && headers.all { (k, v) ->
             val value = (v as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
