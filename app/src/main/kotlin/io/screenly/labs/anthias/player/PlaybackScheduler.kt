@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
  */
 class PlaybackScheduler(
     private val scope: CoroutineScope,
-    private val controller: Cuts,
+    controller: Cuts,
     private val listener: Listener,
     private val playlist: Playlist = Playlist(),
     private val touch: TouchInput = TouchInput.None,
@@ -122,8 +122,37 @@ class PlaybackScheduler(
     private var sessionFirst: Long? = null
     private var sessionLast: Long? = null
 
-    init {
-        scope.launch { controller.events.collect(::onEvent) }
+    private var controller: Cuts = controller
+    private var events: Job = collect(controller)
+
+    /** When the slot of the asset on screen ends, on [clock]. */
+    private var slotEnd = 0L
+
+    private fun collect(cuts: Cuts) = scope.launch { cuts.events.collect(::onEvent) }
+
+    /**
+     * Plays on [cuts] from now on, as when gapless's controller is replaced for a new ready timeout.
+     * What was on screen is loaded again on it, keeping its slot's end; a cut on its way is made
+     * again; what was staged is staged again once that is on screen.
+     */
+    fun replace(cuts: Cuts) {
+        if (cuts === controller) return
+        events.cancel()
+        controller = cuts
+        events = collect(cuts)
+        staged = null
+        val pending = awaiting
+        val onScreen = current
+        when {
+            pending != null -> toGapless(pending)?.let { spec ->
+                try {
+                    cuts.play(spec)
+                } catch (e: IllegalArgumentException) {
+                    fail(pending, e.message ?: "Invalid asset")
+                }
+            }
+            onScreen != null -> reload(onScreen, slotEnd)
+        }
     }
 
     fun update(assets: List<AssetEntity>, shuffle: Boolean, defaultDurationS: Long, defaultStreamingDurationS: Long) {
@@ -382,6 +411,7 @@ class PlaybackScheduler(
         // Time the slot from when it really started, not from when the event arrived.
         val elapsed = System.currentTimeMillis() - event.timestamp
         val end = if (reloaded) reloadEnd else clock() + slotMs(asset) - elapsed
+        slotEnd = end
         slotJob?.cancel()
         slotJob = scope.launch {
             if (asset.isWebPage && asset.isInteractive) {

@@ -6,6 +6,7 @@ import io.screenly.labs.gapless.GaplessAsset
 import io.screenly.labs.gapless.GaplessEvent
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -43,6 +44,7 @@ class PlaybackSchedulerTest {
             scope.backgroundScope,
             cuts,
             recorder,
+            clock = { scope.currentTime },
         )
 
         fun update(vararg assets: AssetEntity) = scheduler.update(assets.toList(), false, 10, 300)
@@ -138,5 +140,31 @@ class PlaybackSchedulerTest {
         advanceTimeBy(1_000 + readyTimeoutMs + 1)
         runCurrent()
         assertEquals(listOf("a", "c"), h.recorder.started)
+    }
+
+    @Test
+    fun `a new controller plays what was on screen again, keeping its slot`() = runTest {
+        val h = playing(asset("a", 0), asset("b", 1))
+
+        advanceTimeBy(5_000)
+        val next = FakeCuts(backgroundScope, readyTimeoutMs)
+        h.scheduler.replace(next)
+        runCurrent()
+        assertEquals(listOf("a"), next.played)
+
+        // Shown on the new controller: not a new start, and b is staged on it.
+        advanceTimeBy(readyTimeoutMs + 1)
+        runCurrent()
+        assertEquals(listOf("a"), h.recorder.started)
+        assertEquals(listOf("b"), next.prepared)
+
+        // a still leaves when its 20 s slot is up (not 20 s after it was loaded again), on the new controller.
+        advanceTimeBy(15_000 - 2 * readyTimeoutMs)
+        runCurrent()
+        assertEquals(listOf("a"), next.played)
+        advanceTimeBy(2 * readyTimeoutMs)
+        runCurrent()
+        assertEquals(listOf("a", "b"), next.played)
+        assertEquals(listOf("a"), h.cuts.played)
     }
 }

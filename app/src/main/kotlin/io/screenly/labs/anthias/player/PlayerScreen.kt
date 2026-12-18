@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val controller by viewModel.controller.collectAsStateWithLifecycle()
+    val settings by viewModel.playerSettings.collectAsStateWithLifecycle()
 
     var warmedUp by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -27,20 +29,32 @@ fun PlayerScreen(viewModel: PlayerViewModel) {
         warmedUp = true
     }
 
-    // Made once: the player is rebuilt whenever its config changes.
-    val webConfig = remember {
+    // Made again only when a web setting changes: gapless rebuilds the player whenever its config
+    // changes, and a new configureWebView function is never equal to the last.
+    val web = settings.web()
+    val webConfig = remember(web) {
         GaplessWebConfig(
-            enableChromeDebugging = BuildConfig.DEBUG,
+            enableChromeDebugging = web.chromeDebugging || BuildConfig.DEBUG,
+            userAgent = web.userAgent,
+            allowThirdPartyCookies = web.allowThirdPartyCookies,
+            mixedContentMode = web.mixedContentMode,
+            killHungRenderer = web.killHungRenderer,
             // gapless shows a page that sets no background of its own on white, as a browser does.
             configureWebView = TouchGate::configure,
         )
     }
+    // Equal configs don't rebuild; the settings that apply live (stall timeout, reuse decoder,
+    // beyond decoder capabilities) don't either. The decoder limits are set on viewModel.decoders.
+    val videoConfig = remember(settings) { settings.videoConfig() }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // One player, for whichever controller is current: a new controller replaces it.
         GaplessPlayer(
-            controller = viewModel.controller,
+            controller = controller,
             modifier = Modifier.fillMaxSize(),
+            videoConfig = videoConfig,
             webConfig = webConfig,
+            decoders = viewModel.decoders,
         )
         when {
             !warmedUp || state == PlaybackScheduler.State.Initializing -> InitializingPlayerState()
