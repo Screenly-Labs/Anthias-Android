@@ -60,9 +60,8 @@ android {
     }
 
     lint {
-        // Existing findings live in the baseline; anything new, warnings included, fails the build.
-        // To accept the current state again: delete lint-baseline.xml and run ./gradlew lint.
-        baseline = file("lint-baseline.xml")
+        // No baseline: any finding, warnings included, fails the build. Suppress one that isn't a
+        // problem where it is (@SuppressLint / tools:ignore), with a comment saying why.
         lintConfig = file("lint.xml")
         warningsAsErrors = true
         abortOnError = true

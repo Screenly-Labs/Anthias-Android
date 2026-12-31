@@ -1,5 +1,5 @@
 import { CSS } from '@dnd-kit/utilities'
-import { useState } from 'react'
+import { useState, type KeyboardEventHandler, type PointerEventHandler } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
@@ -120,8 +120,15 @@ export function AssetRow({ asset }: { asset: Asset }) {
         <td className={`${cell} w-8`}>
           <span
             className="cursor-grab opacity-55 text-[#5e5868] transition-opacity flex-none hover:opacity-100"
-            // nosemgrep: typescript.react.best-practice.react-props-spreading — dnd-kit's drag handle API is these two spreads
-            {...attributes} {...listeners}
+            role={attributes.role}
+            tabIndex={attributes.tabIndex}
+            aria-disabled={attributes['aria-disabled']}
+            aria-pressed={attributes['aria-pressed']}
+            aria-roledescription={attributes['aria-roledescription']}
+            aria-describedby={attributes['aria-describedby']}
+            // The activators of the PointerSensor and KeyboardSensor that AssetList sets up
+            onPointerDown={listeners?.onPointerDown as PointerEventHandler<HTMLSpanElement> | undefined}
+            onKeyDown={listeners?.onKeyDown as KeyboardEventHandler<HTMLSpanElement> | undefined}
             aria-label="Drag to reorder"
           >
             ⋮⋮

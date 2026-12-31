@@ -11,6 +11,7 @@ import java.net.HttpURLConnection.HTTP_BAD_REQUEST
 import java.net.HttpURLConnection.HTTP_ENTITY_TOO_LARGE
 import java.net.HttpURLConnection.HTTP_LENGTH_REQUIRED
 import java.net.HttpURLConnection.HTTP_NOT_FOUND
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketException
@@ -209,8 +210,8 @@ class M2MServer(
         input: InputStream,
         output: OutputStream
     ) {
-        // nosemgrep: kotlin.lang.security.unencrypted-socket — loopback to this app's own HTTP server; TLS ends here, on 8443
-        Socket("127.0.0.1", backendPort).use { backend ->
+        // nosemgrep: kotlin.lang.security.unencrypted-socket — loopback hop to this app's own HTTP server; TLS ends here, on the M2M port
+        Socket(InetAddress.getLoopbackAddress(), backendPort).use { backend ->
             backend.soTimeout = BACKEND_TIMEOUT_MS
             val forwarded = StringBuilder().append(request.requestLine).append("\r\n")
             for ((name, value) in request.headers.filter { it.first.lowercase() !in DROPPED_HEADERS }) {

@@ -20,9 +20,10 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.net.URI
+import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
+import kotlin.random.asKotlinRandom
 
 /**
  * The status connection a managed screen keeps open to its controller
@@ -71,8 +72,7 @@ class ControllerPush(
                 delayS = RETRY_MIN_S
                 fastUntil = System.currentTimeMillis() + FAST_RETRY_WINDOW_MS
             }
-            // nosemgrep: opengrep.rules.anthias-insecure-random — retry jitter, not a secret
-            delay((delayS * Random.nextDouble(JITTER_MIN, JITTER_MAX) * MILLIS_PER_SECOND).toLong())
+            delay((delayS * jitter.nextDouble(JITTER_MIN, JITTER_MAX) * MILLIS_PER_SECOND).toLong())
             val cap = if (System.currentTimeMillis() < fastUntil) FAST_RETRY_MAX_S else RETRY_MAX_S
             delayS = minOf(delayS * 2, cap)
         }
@@ -211,6 +211,7 @@ class ControllerPush(
 
     companion object {
         private const val TAG = "ControllerPush"
+        private val jitter = SecureRandom().asKotlinRandom()
         const val PATH = "/api/v2/controller/ws"
         private const val HEARTBEAT_MS = 60_000L
         private const val HEALTH_PUSH_MAX_MS = 15 * 60_000L

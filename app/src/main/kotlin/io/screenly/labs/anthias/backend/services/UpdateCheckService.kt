@@ -2,6 +2,7 @@ package io.screenly.labs.anthias.backend.services
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import io.screenly.labs.anthias.backend.dto.UpdateCheckResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,10 +69,10 @@ class UpdateCheckService(private val context: Context) {
     private suspend fun checkForUpdate(): Boolean {
         val latestVersion = withContext(Dispatchers.IO) { fetchLatestVersion() } ?: return false
 
-        prefs.edit()
-            .putString(PREF_LATEST_VERSION, latestVersion)
-            .putLong(PREF_LAST_CHECKED_MS, System.currentTimeMillis())
-            .apply()
+        prefs.edit {
+            putString(PREF_LATEST_VERSION, latestVersion)
+            putLong(PREF_LAST_CHECKED_MS, System.currentTimeMillis())
+        }
         return true
     }
 

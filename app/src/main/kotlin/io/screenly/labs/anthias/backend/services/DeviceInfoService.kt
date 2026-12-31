@@ -1,5 +1,6 @@
 package io.screenly.labs.anthias.backend.services
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Point
@@ -133,6 +134,8 @@ class DeviceInfoService(private val context: Context) {
     } catch (_: Exception) { null }
 
     companion object {
+        // Read-only, for device info; any failure falls back to "" so a removed API only blanks the field
+        @SuppressLint("PrivateApi")
         private fun systemProperty(key: String): String = try {
             val clazz = Class.forName("android.os.SystemProperties")
             clazz.getMethod("get", String::class.java, String::class.java)

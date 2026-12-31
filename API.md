@@ -378,7 +378,7 @@ The OpenAPI 3.0 spec of everything above. Paste the URL into Swagger UI, Postman
 
 ## WebSocket
 
-<!-- nosemgrep: javascript.lang.security.detect-insecure-websocket — the device serves plain HTTP on the LAN, so ws:// is its only WebSocket scheme -->
+<!-- nosemgrep: javascript.lang.security.detect-insecure-websocket — the device serves plain HTTP on the LAN, so plain (unencrypted) WebSocket is the only scheme it offers -->
 `ws://<device-ip>:8000/ws`
 
 Connect to receive real-time push notifications when playlist or playback state changes. Multiple simultaneous connections are supported.

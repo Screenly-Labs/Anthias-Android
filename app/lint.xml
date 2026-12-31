@@ -6,4 +6,7 @@
         <ignore path="**/bcpkix-jdk18on-*.jar" />
         <ignore path="**/bcprov-jdk18on-*.jar" />
     </issue>
+    <!-- The banner and logo bitmaps ship at xhdpi and up only; TVs and signage displays are xhdpi
+         or denser, and Android scales them down on the rare lower-density screen. -->
+    <issue id="IconMissingDensityFolder" severity="ignore" />
 </lint>

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <!-- nosemgrep: java.android.best-practice.nsc-allows-plaintext-traffic — assets and controllers on the LAN are often plain http:// -->
-    <base-config cleartextTrafficPermitted="true" />
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- Assets and web pages are URLs users add, often plain http:// on the LAN, and Android can't
+         scope cleartext to private address ranges, so the base config has to allow it. -->
+    <!-- nosemgrep: java.android.best-practice.nsc-allows-plaintext-traffic — user-added http:// assets on arbitrary LAN hosts -->
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+    <!-- The app's own services are HTTPS only. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">google-analytics.com</domain>
+        <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">sentry.srly.io</domain>
+    </domain-config>
 </network-security-config>
