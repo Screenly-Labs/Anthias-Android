@@ -39,7 +39,7 @@ jobs:
       # The Gradle build runs the frontend build too (preBuild → copyFrontendAssets)
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
-      # Lint fails on anything not in app/lint-baseline.xml, warnings included
+      # Lint fails on any finding, warnings included (no baseline)
       - name: Unit tests, debug build and lint
         run: ./gradlew :app:testDebugUnitTest assembleDebug lint
         env:
@@ -62,7 +62,6 @@ jobs:
           name: android-lint-report
           path: |
             app/build/reports/lint-results-*.*
-            app/lint-baseline.xml
           if-no-files-found: ignore
 
       - name: Upload lint SARIF to code scanning
@@ -132,6 +131,15 @@ jobs:
         run: |
           mkdir -p reports
           scripts/opengrep.sh --sarif-output=reports/opengrep.sarif --json-output=reports/opengrep.json
+
+      # OpenGrep keeps nosemgrep-suppressed findings in the SARIF, marked "suppressions: inSource",
+      # and code scanning ignores that mark and opens an alert for each. Drop them before uploading.
+      - name: Drop suppressed findings from the SARIF
+        if: always() && hashFiles('reports/opengrep.sarif') != ''
+        run: |
+          jq '.runs |= map(.results |= map(select((.suppressions // []) | length == 0)))' \
+            reports/opengrep.sarif > reports/opengrep.filtered.sarif
+          mv reports/opengrep.filtered.sarif reports/opengrep.sarif
 
       - name: Upload OpenGrep SARIF to code scanning
         if: always() && hashFiles('reports/opengrep.sarif') != ''

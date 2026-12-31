@@ -1,9 +1,11 @@
 package io.screenly.labs.anthias.backend.services
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.edit
 import io.screenly.labs.anthias.backend.database.AssetDao
 import io.screenly.labs.anthias.backend.database.DeviceSettingsDao
 import io.screenly.labs.anthias.backend.models.isInteractive
@@ -66,7 +68,7 @@ class TelemetryService(
         }
 
         if (sent) {
-            prefs.edit().putLong(PREF_LAST_SENT, System.currentTimeMillis()).apply()
+            prefs.edit { putLong(PREF_LAST_SENT, System.currentTimeMillis()) }
             TouchStats.consume(context, touch)
         }
     }
@@ -77,6 +79,8 @@ class TelemetryService(
     }
 
     private fun getDeviceId(): String {
+        // ANDROID_ID is per app and signing key, so it is a stable anonymous id for opt-out usage statistics
+        @SuppressLint("HardwareIds")
         val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
         if (!androidId.isNullOrBlank() && androidId != "9774d56d682e549c") return androidId
 
@@ -85,7 +89,7 @@ class TelemetryService(
         val id = (1..DEVICE_ID_LENGTH)
             .map { DEVICE_ID_CHARS[rng.nextInt(DEVICE_ID_CHARS.size)] }
             .joinToString("")
-        prefs.edit().putString(PREF_DEVICE_ID, id).apply()
+        prefs.edit { putString(PREF_DEVICE_ID, id) }
         return id
     }
 
