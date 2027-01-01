@@ -2,10 +2,9 @@ package io.screenly.labs.anthias
 
 import android.app.Activity
 import android.app.Application
-import android.content.Intent
 import android.os.Bundle
 import io.screenly.labs.anthias.backend.database.AppDatabase
-import io.screenly.labs.anthias.backend.server.ServerService
+import io.screenly.labs.anthias.backend.server.ServerServiceStarter
 import io.screenly.labs.anthias.backend.server.ServerState
 import io.screenly.labs.anthias.crash.CrashReporting
 import io.screenly.labs.anthias.service.StayOnTopServiceStarter
@@ -20,7 +19,9 @@ class AnthiasApplication : Application() {
         CrashReporting.update(this)
         startTimeMs = System.currentTimeMillis()
 
-        startForegroundService(Intent(this, ServerService::class.java))
+        // Refused when the process starts in the background, such as late after boot. Throwing here
+        // would kill the process before BootReceiver gets to bring the player up.
+        var serverStarted = ServerServiceStarter.start(this)
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var startedActivities = 0
@@ -28,7 +29,9 @@ class AnthiasApplication : Application() {
             override fun onActivityStarted(activity: Activity) {
                 startedActivities++
                 isForeground = true
-                
+
+                // With the player on screen, Android allows the start it refused earlier
+                if (!serverStarted) serverStarted = ServerServiceStarter.start(activity)
                 StayOnTopServiceStarter.ensureRunning(activity)
             }
 
