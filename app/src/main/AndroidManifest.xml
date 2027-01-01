@@ -8,7 +8,6 @@
         <package android:name="com.google.android.apps.mediashell" />
     </queries>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -55,10 +54,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Not dataSync: on Android 15+ that is limited to 6 hours a day in the background and can't
+             start at boot, and this server runs all the time. Google Play reviews the texts below. -->
         <service
             android:name="io.screenly.labs.anthias.backend.server.ServerService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the on-device web server of a digital signage player. People on the same network use it from a browser to add, change and schedule what the screen shows, so it has to be reachable for as long as the device is on." />
+        </service>
 
         <service
             android:name="io.screenly.labs.anthias.service.StayOnTopService"
@@ -66,7 +71,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Digital signage kiosk stay on top service" />
+                android:value="Keeps a digital signage player on screen. If another app covers it, this service brings the player back, so the screen keeps showing its content unattended. It only runs if the user grants Display over other apps." />
         </service>
 
         <receiver
